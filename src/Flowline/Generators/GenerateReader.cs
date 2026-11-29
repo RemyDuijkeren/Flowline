@@ -1,3 +1,4 @@
+using Flowline.Core;
 using Flowline.Core.Dataverse;
 using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
@@ -11,6 +12,25 @@ public static class GenerateReader
     // componenttype = 1 = Entity in solutioncomponent
     private const int EntityComponentType = 1;
     private const int MaxConcurrentMetadataRequests = 20;
+
+    /// <summary>
+    /// Merges solution tables with extra tables into the generator's table filter. Throws when the result is
+    /// empty: pac modelbuilder and EBG both read an empty filter as "no filter" and generate every table.
+    /// </summary>
+    public static List<string> BuildEntityFilter(IEnumerable<string> solutionEntities, IEnumerable<string> extraTables, string solutionName)
+    {
+        var filter = solutionEntities
+            .Concat(extraTables)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (filter.Count == 0)
+            throw new FlowlineException(ExitCode.ValidationFailed,
+                $"Solution '{solutionName}' has no tables, so there's nothing to generate. Add a table to the solution, or name one with --extra-tables.");
+
+        return filter;
+    }
 
     /// <summary>
     /// Returns logical names of all entities registered as solution components for the given solution.

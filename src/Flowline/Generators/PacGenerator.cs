@@ -25,11 +25,7 @@ public class PacGenerator(IAnsiConsole console, SubprocessCapture? capture = nul
         var solutionEntities = await entityTask;
         var customApiNames = await customApiTask;
 
-        var entityFilter = solutionEntities
-            .Concat(context.ExtraTables)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Order(StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var entityFilter = GenerateReader.BuildEntityFilter(solutionEntities, context.ExtraTables, context.SolutionName);
 
         console.Ok($"Found [bold]{entityFilter.Count}[/] entities" +
                    (customApiNames.Count > 0 ? $", [bold]{customApiNames.Count}[/] custom APIs" : ""));

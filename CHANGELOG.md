@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `generate` with the `pac` or `ebg` generator no longer generates types for every table in the environment when the solution has no tables and no `--extra-tables` are set. It now stops with an error and writes nothing.
+
 ## [0.22.0] - 2026-11-28
 
 ### Added
