@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ideation: closing the gaps with ALM4Dataverse</title>
+<style>
+  :root { --fg:#1d1f23; --muted:#5b6170; --line:#dde1e8; --bg:#fbfbfc; --card:#fff; --accent:#2a5bd7; --keep:#1f7a4d; --warn:#9a5b00; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+  h1 { font-size: 1.9rem; line-height:1.25; margin: 0 0 .4rem; }
+  h2 { font-size: 1.35rem; margin: 2.6rem 0 .8rem; padding-bottom:.3rem; border-bottom: 2px solid var(--line); }
+  h3 { font-size: 1.12rem; margin: 0 0 .5rem; }
+  .meta { color: var(--muted); margin: 0 0 1rem; }
+  details.docmeta { color:var(--muted); font-size:.9rem; margin-bottom:1.5rem; }
+  details.docmeta dl { display:grid; grid-template-columns:max-content 1fr; gap:.2rem 1rem; }
+  code { font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: rgba(127,127,127,.12); padding: .05em .3em; border-radius: 3px; }
+  .table-wrap { overflow-x:auto; }
+  table { border-collapse: collapse; width:100%; font-size:.93rem; margin:.6rem 0 1rem; }
+  th, td { text-align:left; vertical-align:top; padding:.45rem .6rem; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  article.idea { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:1.1rem 1.25rem; margin:1.1rem 0; }
+  article.idea dl { margin:.4rem 0 0; }
+  article.idea dt { font-weight:600; margin-top:.6rem; }
+  article.idea dd { margin:.1rem 0 0; }
+  .chips { display:flex; gap:.5rem; flex-wrap:wrap; font-size:.85rem; color:var(--muted); margin:.1rem 0 .4rem; }
+  .chips span { border:1px solid var(--line); border-radius:999px; padding:.05rem .55rem; }
+  nav.jump ol { padding-left:1.3rem; }
+  .keep { color:var(--keep); font-weight:600; }
+  .warn { color:var(--warn); font-weight:600; }
+  ul.tight li { margin:.15rem 0; }
+  footer.composition-signal { margin-top:3rem; color:var(--muted); font-size:.85rem; border-top:1px solid var(--line); padding-top:.8rem; }
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <h1>Ideation: closing the gaps with ALM4Dataverse</h1>
+  <p class="meta"><time datetime="2026-12-05">2026-12-05</time> · Focus: Capabilities ALM4Dataverse has that Flowline lacks or covers partially; which to adopt, in what order</p>
+</header>
+<details class="docmeta">
+  <summary>Document metadata</summary>
+  <dl><dt>date</dt><dd>2026-12-05</dd><dt>topic</dt><dd>alm4dataverse-gaps</dd><dt>focus</dt><dd>Capabilities ALM4Dataverse has that Flowline lacks or covers partially; which to adopt, in what order</dd><dt>mode</dt><dd>repo-grounded</dd></dl>
+</details>
+
+<section id="grounding-context">
+<h2>Grounding Context</h2>
+<p><strong>Source of the gap list:</strong> the comparison sheet in <a href="../alm-tool-comparison.md"><code>docs/alm-tool-comparison.md</code></a>, every row where Flowline rates Partial, By extension or Not present while ALM4Dataverse does more, plus ALM4Dataverse features the sheet leaves out.</p>
+<p><strong>ALM4Dataverse</strong> (repo <code>ALM4Dataverse/ALM4Dataverse</code>, commit <code>4419400</code>, read 2026-12-05): a PowerShell framework that generates Azure DevOps or GitHub pipelines from one <code>alm-config.psd1</code>. Solution import, export, data and process handling run through the third-party module <code>Rnwood.Dataverse.Data.PowerShell</code> (pinned in <code>alm-config-defaults.psd1:6</code>). PAC is used only for solution check, <code>pac code push</code> and Power Pages. It writes no deployment settings file.</p>
+<p><strong>Flowline facts that set the effort:</strong></p>
+<ul class="tight"><li>Post-deploy work is a single ordered chain of participants registered in <code>src/Flowline/Program.cs:392-416</code>.</li><li><code>deploy</code> packs committed XML with <code>pac solution pack</code> (<code>src/Flowline/Utils/PacUtils.cs:187</code>); a component built at deploy time does not ride along unless it is mapped in.</li><li>The settings file and <code>settings apply|capture|toggle|set</code> already carry environment variables, connection references and component on/off state (<code>src/Flowline.Core/Configure/</code>).</li><li><code>deploy --settings-file</code> is planned but not built: <code>docs/plans/2026-09-06-1512-feat-deploy-settings-file-plan.md</code>. Its two open blockers waited on <code>settings</code>, which has shipped.</li><li><code>--restore-state</code> is parked in STRATEGY.md because it contradicts <code>settings apply</code> treating the file as truth.</li><li><code>pac data</code> is not available on Linux (absent from PAC 2.12.2 on this machine), so config data cannot be a cross-platform PAC wrapper.</li></ul>
+<p><strong>Boundaries that rule ideas out:</strong></p>
+<ul class="tight"><li>STRATEGY.md "Compose PAC, don't mirror it": a command or flag earns its place only by tying primitives into the clone, push, pull, deploy loop, guarding against a loss, or keeping state in the repo.</li><li><code>docs/ALM-strategy.md</code> lists security-role assignment, Package Deployer, Power Pages, Catalog and test orchestration as deliberately left to the pipeline, and notes that <code>provision</code> copying PROD (with data) mostly removes the need for data seeding.</li></ul>
+<p><strong>Corrections to ALM4Dataverse's own sheet, found in its source:</strong></p>
+<ul class="tight"><li>"Disposable validation env" is not disposable: BUILD never resets it, and concurrent builds can interfere (<code>docs/usage/building-releases.md:136-142</code> in their repo).</li><li>"ROADMAP" for analytics and for sharing/role assignment has no roadmap entry in their docs; only git deployment tags exist, and sharing is stated as not done (<code>docs/config/github-secrets.md:513-515</code>).</li></ul>
+</section>
+<section id="topic-axes">
+<h2>Topic Axes</h2>
+<ol><li>Deploy completeness: what one <code>deploy</code> lands in the target besides the solution</li><li>Environment state: ownership, activation, org settings</li><li>CI adoption: getting from a repo to a working pipeline without writing YAML</li><li>Release traceability: versions and what was deployed where</li><li>Component coverage: component types Flowline cannot build or push yet</li><li>Data: configuration records alongside schema</li></ol>
+</section>
+<section id="pick-up-order">
+<h2>Pick-up Order</h2>
+<p>Ideas are ranked in the order to pick them up. Each wave can ship on its own.</p>
+<div class="table-wrap"><table><thead><tr><th>Wave</th><th>Ideas</th><th>Why this wave</th></tr></thead><tbody><tr><td><strong>1. Next</strong></td><td>#1 settings at deploy, #2 CI template and federated auth, #3 process ownership</td><td>Highest user value; #1 has a plan, #2 is small, #3 removes the most common post-deploy breakage</td></tr><tr><td><strong>2. Cheap follow-ups</strong></td><td>#4 wiki recipes, #5 bump size from changes, #6 deployed tag (partly shipped)</td><td>Small, mostly reuse of what exists; turns two sheet rows from Partial to Standard</td></tr><tr><td><strong>3. On demand</strong></td><td>#7 PCF in push, #8 org settings, #9 narrow config data</td><td>Medium to large; build when a user hits the gap, not before</td></tr></tbody></table></div>
+</section>
+<section id="ranked-ideas">
+<h2>Ranked Ideas</h2>
+<nav class="jump" aria-label="Ranked ideas"><ol><li><a href="#i1"><code>deploy --settings-file</code>: bind connection references and environment variables during import</a></li><li><a href="#i2">CI workflow template plus secretless auth documentation</a></li><li><a href="#i3">Process owner in the settings file</a></li><li><a href="#i4">Wiki recipes: validation deploy and ordered multi-solution deploy</a></li><li><a href="#i5"><code>pull</code> picks the bump size from what changed</a></li><li><a href="#i6">Opt-in <code>deployed/&lt;env&gt;</code> git tag, and <code>diff</code> from it</a></li><li><a href="#i7">PCF controls in <code>push</code> and <code>pull</code></a></li><li><a href="#i8">Organization settings section in the settings file</a></li><li><a href="#i9">Narrow configuration data: named tables, upsert by key</a></li></ol></nav>
+<article class="idea" id="i1">
+<h3>1. <code>deploy --settings-file</code>: bind connection references and environment variables during import</h3>
+<div class="chips"><span>Deploy completeness</span><span>Confidence 90%</span><span>Complexity Low-Medium</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd>Hand the PAC-native sections of the per-environment settings file to <code>pac solution import --settings-file</code>, so the import binds connection references and sets environment variable values itself. Apply the Flowline-owned sections (component state) after the import as one more post-deploy participant. Discover the file the same way <code>settings apply</code> does.</dd><dt>Rationale</dt><dd>A deploy that leaves flows unbound until a second command runs is not a complete deploy. PAC already validates connection references during import; using it inherits that instead of reimplementing it. Passes the "compose PAC" test: one command and one authentication instead of two.</dd><dt>Downsides</dt><dd>Changes published <code>deploy</code> behaviour, so needs an explicit opt-in or a clear default rule. Secrets in the file stay literal until secret indirection ships.</dd><dt>Basis</dt><dd><code>direct:</code> plan <code>docs/plans/2026-09-06-1512-feat-deploy-settings-file-plan.md</code>. ALM4Dataverse passes target values straight into the import, read from CI variables named <code>DataverseConnRef_&lt;schema&gt;</code> and <code>DataverseEnvVar_&lt;schema&gt;</code> (<code>pipelines/scripts/deploy.ps1:173-222</code> in their repo).</dd></dl>
+</article>
+<article class="idea" id="i2">
+<h3>2. CI workflow template plus secretless auth documentation</h3>
+<div class="chips"><span>CI adoption</span><span>Confidence 85%</span><span>Complexity Low</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd>A <code>scaffold</code> target that writes a GitHub Actions workflow (and optionally an Azure Pipelines one): <code>pack</code> once, <code>deploy test</code>, then <code>deploy prod --path</code> behind a protected environment, authenticated with <code>pac auth create --githubFederated</code>. Add the federated-credential setup steps and the missing flag to the auth wiki page.</dd><dt>Possible solution: CLI wizard</dt><dd><p>A <code>scaffold</code> target that asks a few questions and writes the pipeline. Environments, URLs and the solution name come from <code>.flowline</code>, so only three questions remain: platform (GitHub or Azure DevOps), auth (federated or secret), and whether to create the service principal now. Every question also has a flag; the wizard only prompts for what is missing (<code>cli-for-agents</code> rule).</p><div class="table-wrap"><table><thead><tr><th>Step</th><th>Owner</th><th>Why</th></tr></thead><tbody><tr><td>Write the workflow YAML</td><td>Flowline</td><td>Everything it needs is in <code>.flowline</code></td></tr><tr><td>Entra app and application user</td><td>Flowline via PAC, opt-in</td><td><code>pac admin create-service-principal --environment --name --role</code> does both; composes PAC</td></tr><tr><td>Federated credential on the app</td><td>Printed, user runs</td><td>PAC cannot; doing it would add Graph or <code>az</code></td></tr><tr><td>GitHub environments, reviewers, variables</td><td>Printed, user runs</td><td>Writes to the git host; same rule as no git actions</td></tr></tbody></table></div><p>Watch: <code>create-service-principal</code> defaults the role to System Administrator, so state it or ask. The prod job needs a PAC profile for the DTAP predecessor too, plus <code>-a</code>. Verification needs one real tenant run per platform.</p></dd><dt>Rationale</dt><dd>Gets most of the wizard's value for a 40-line template. Moves "delegated deployments without secrets" from By extension to Standard honestly, and gives approvals (environment protection) a documented home without Flowline owning them.</dd><dt>Downsides</dt><dd>A template ages with GitHub Actions syntax and PAC flags; needs one CI run against a real tenant to verify. Entra app creation stays manual.</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse's main draw is its setup wizard that writes pipelines and creates federated credentials (<code>setup/github/identity-provisioning.ps1:53-175</code>; PAC auth order in <code>pipelines/scripts/common.ps1:3821-3880</code> in their repo). Flowline's wiki mentions <code>--managedIdentity</code> and <code>--azureDevOpsFederated</code> but not <code>--githubFederated</code> (<code>03-Authentication.md:96</code>). <code>scaffold</code> already writes templates offline.</dd></dl>
+</article>
+<article class="idea" id="i3">
+<h3>3. Process owner in the settings file</h3>
+<div class="chips"><span>Environment state</span><span>Confidence 80%</span><span>Complexity Medium</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd>Add an owner to the settings file: one default owner, optionally overridden per component. <code>settings apply</code> (and so idea #1's post-deploy step) runs deactivate, assign, activate for components whose owner differs. A flow whose connections do not work for the new owner fails with a typed error naming the flow and connection, without aborting the rest unless asked.</dd><dt>Rationale</dt><dd>Flows owned by a person who leaves, or left inactive after import, are the most common post-deploy breakage. Ownership is per-environment state, which is what the settings file exists for. Settles the parked <code>--restore-state</code> question: the file, not a pre-deploy snapshot, decides state and owner.</dd><dt>Downsides</dt><dd>Ownership change on cloud flows depends on connection sharing, which Flowline cannot fix; the error must say what the user has to do. Needs a decision on <code>--restore-state</code> first.</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse reads a service-account UPN per solution, then for every <code>workflow</code> row in the solution that is inactive or wrongly owned: deactivate, set <code>ownerid</code>, activate. Covers cloud flows, classic workflows, BPFs, business rules and actions; any failure aborts the deploy (<code>pipelines/scripts/deploy.ps1:244-310</code> in their repo). Flowline already toggles activation through the settings file's state sections.</dd></dl>
+</article>
+<article class="idea" id="i4">
+<h3>4. Wiki recipes: validation deploy and ordered multi-solution deploy</h3>
+<div class="chips"><span>Deploy completeness</span><span>Confidence 90%</span><span>Complexity Low</span><span style="color:var(--keep);font-weight:600">Done 2026-12-06: wiki 08-Deploy</span></div>
+<dl><dt>Description</dt><dd>Two wiki recipes, no code. (a) Validation: <code>provision test</code> from PROD, then <code>deploy test</code>, which proves the upgrade against real production state, stronger than replaying a baseline. (b) Ordered deploy: a short script deploying nested projects in dependency order, stopping on the first non-zero exit code.</dd><dt>Rationale</dt><dd>Both gaps are mostly wording on the comparison sheet. The recipes let "Validation deployment" and "Multiple solutions" move from Partial to Standard with evidence.</dd><dt>Downsides</dt><dd><code>provision</code> per validation run costs capacity and time; recipe must say when it is worth it.</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse's validation deploys the last release, then the candidate, into a fixed environment (<code>resolvebuildvalidationbaseline.ps1:157-223</code> in their repo). Multi-solution order is the order of its <code>solutions</code> array, with staged upgrades for managed (<code>pipelines/scripts/deploy.ps1:189-242</code>). Flowline supports several solutions per repo, one per folder with its own <code>.flowline</code> (<code>docs/folder-structure.md</code> §4).</dd></dl>
+</article>
+<article class="idea" id="i5">
+<h3>5. <code>pull</code> picks the bump size from what changed</h3>
+<div class="chips"><span>Release traceability</span><span>Confidence 70%</span><span>Complexity Low</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd>When <code>--bump</code> is not given, <code>pull</code> compares the new unpack against the last commit: removals (what orphan cleanup will act on) bump the minor, anything else bumps the patch. The explicit flag still wins.</dd><dt>Rationale</dt><dd>The version starts saying something: a minor bump means "this release deletes things in the target". Cheap because the comparison already exists.</dd><dt>Downsides</dt><dd>Changes the default behaviour of <code>pull</code>; some teams version by hand and will want the old default.</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse repacks old and new source and compares components: additive change bumps the revision, any removal bumps the minor and resets the revision (<code>pipelines/scripts/export.ps1:316-356</code>, <code>common.ps1:3397-3431</code> in their repo). Flowline's <code>diff</code> already compares components between git refs; <code>pull --bump</code> takes patch, minor, major or none.</dd></dl>
+</article>
+<article class="idea" id="i6">
+<h3>6. Opt-in <code>deployed/&lt;env&gt;</code> git tag, and <code>diff</code> from it</h3>
+<div class="chips"><span>Release traceability</span><span>Confidence 65%</span><span>Complexity Low</span><span style="color:var(--warn);font-weight:600">Partly shipped; rest parked</span></div>
+<dl><dt>Description</dt><dd><code>deploy</code> with an opt-in flag (or setting) moves a local annotated tag <code>deployed/&lt;env&gt;</code> to the deployed commit, with version and target in the message; pushing stays the user's or the CI template's job. <code>diff deployed/prod</code> then answers "what will this deploy change?".</dd><dt>Shipped</dt><dd>Commit 197fc8c: after a role deploy, <code>deploy</code> prints the <code>git tag</code> + <code>git push</code> line for <code>deployed/&lt;role&gt;</code>, and <code>diff deployed/prod</code> works once the tag is pushed (<code>src/Flowline/Commands/DeployCommand.cs:631-636</code>, wiki <code>08-Deploy.md</code> "Recording what's deployed").</dd><dt>Not doing</dt><dd>Decision 2026-12-06: <code>deploy</code> running <code>git tag</code> itself. Flowline performs no git actions; tagging and pushing stay with the user. CI tagging belongs in the idea 2 template as a user-owned step.</dd><dt>Rationale</dt><dd>Gives deployment history without analytics, and makes the release-preview diff a one-liner.</dd><dt>Downsides</dt><dd>A tag that is not pushed is invisible to the team; a tag pushed from a laptop races with CI. Keep it opt-in.</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse moves an annotated <code>deployed/&lt;environment&gt;</code> tag after each successful deploy and uses it as a baseline (<code>docs/config/git-tags.md:18,72-84</code> in their repo). STRATEGY.md's diff extensions list "a deploy preview from the last deployed tag".</dd></dl>
+</article>
+<article class="idea" id="i7">
+<h3>7. PCF controls in <code>push</code> and <code>pull</code></h3>
+<div class="chips"><span>Component coverage</span><span>Confidence 60%</span><span>Complexity Medium</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd><code>push</code> detects PCF projects in the solution file, builds them and pushes them into the solution; <code>deploy</code> packs the built control. A bare <code>pac pcf push</code> wrapper is out: it fails the "compose PAC" test.</dd><dt>Rationale</dt><dd>Closes the only dev-loop gap against PAC CLI for teams that ship controls.</dd><dt>Downsides</dt><dd>Needs real-control verification of the detection rules (the resolver says so itself), an npm toolchain in the loop, and a decision on how the built bundle reaches <code>deploy</code>'s pack.</dd><dt>Basis</dt><dd><code>direct:</code> PCF detection is drafted only to exclude PCF from web resource detection (<code>src/Flowline.Core/Plugins/PcfProjectResolver.cs</code>). ALM4Dataverse has no PCF support either; it builds Code Apps and Power Pages code sites only (<code>pipelines/scripts/build.ps1:1010-1090</code> in their repo). PCF is the one dev-loop row where only PAC CLI is ahead (<code>docs/dev-loop-tool-comparison.md</code>).</dd></dl>
+</article>
+<article class="idea" id="i8">
+<h3>8. Organization settings section in the settings file</h3>
+<div class="chips"><span>Environment state</span><span>Confidence 55%</span><span>Complexity Medium</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd>A settings-file section for organization columns and OrgDbOrgSettings, captured and applied like the existing sections. Leave Power Platform admin settings out: different auth scope.</dd><dt>Rationale</dt><dd>Fits the settings file's purpose (state an import does not carry). Less urgent in Flowline's model because <code>provision</code> copies PROD, org settings included.</dd><dt>Downsides</dt><dd>OrgDbOrgSettings is an XML blob with undocumented keys; a wrong value can break an environment. Capture must be selective, not "everything".</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse has pre- and post-deploy maps for organization columns, OrgDbOrgSettings and Power Platform admin settings; the last is a PATCH to the environment-management API that needs a tenant-scoped RBAC role (<code>docs/config/alm-config.md:330-430</code>, <code>pipelines/scripts/common.ps1:1698-1739,2009-2065</code> in their repo).</dd></dl>
+</article>
+<article class="idea" id="i9">
+<h3>9. Narrow configuration data: named tables, upsert by key</h3>
+<div class="chips"><span>Data</span><span>Confidence 45%</span><span>Complexity High</span><span>Unexplored</span></div>
+<dl><dt>Description</dt><dd>Only if users hit it: a <code>data</code> section naming a few tables and an alternate key each; <code>pull</code> exports their records to the repo, <code>deploy</code> upserts them. No deletions, no lookup graphs in the first version.</dd><dt>Rationale</dt><dd>Covers settings-style tables (feature flags, lookup lists) without building a migration engine.</dd><dt>Downsides</dt><dd>Large even when narrow: serialisation format, key matching across environments, lookup ordering. <code>pac data</code> is Windows-only, so no PAC to compose.</dd><dt>Basis</dt><dd><code>direct:</code> ALM4Dataverse exports one JSON file per record (with deletion markers) from a declarative table list, and upserts by natural key on deploy (<code>pipelines/scripts/common.ps1:4881-5033</code>, <code>docs/config/alm-config.md:904-1076</code> in their repo). <code>docs/ALM-strategy.md</code> notes the remaining gaps in Flowline's model: greenfield projects and config records created in DEV that must reach PROD.</dd></dl>
+</article>
+</section>
+<section id="rejection-summary">
+<h2>Rejection Summary</h2>
+<div class="table-wrap"><table><thead><tr><th>Idea</th><th>Reason</th></tr></thead><tbody><tr><td>Version reservation tags and build content guard</td><td>In Flowline's model two DEV environments bumping to the same version conflict on the <code>Solution.xml</code> version line at merge; git already catches it. Pushing tags from <code>pull</code> adds a remote side effect to a local command.</td></tr><tr><td>Branch-to-environment mapping in config</td><td>Flowline branches environments with <code>provision</code>, not git branches. The CI template (#2) can show a branch layout.</td></tr><tr><td>Deployment approvals</td><td>Belongs to the CI platform; #2 points at environment protection.</td></tr><tr><td>Custom hook points</td><td>A CLI composes by being called from a script; typed exit codes already let a script branch between steps.</td></tr><tr><td>Guided browser setup wizard</td><td>Wrong shape for a CLI; #2 delivers the value.</td></tr><tr><td>Post-deploy sharing and security roles</td><td>Left to the pipeline in <code>docs/ALM-strategy.md</code>; ALM4Dataverse does not do it either.</td></tr><tr><td>Power Pages, Bicep/Terraform, SharePoint PnP</td><td>Application platform concerns outside unmanaged Dataverse solution ALM.</td></tr><tr><td>Code Apps</td><td>Still preview in PAC; revisit at GA alongside #7.</td></tr><tr><td>Pinned dependency lock and runner config</td><td>A .NET tool manifest pins Flowline; runners belong to CI. At most, <code>status</code> could warn on a PAC version below a tested minimum.</td></tr><tr><td>Deployment analytics</td><td>No user need beyond what #6 gives; ALM4Dataverse has none either.</td></tr></tbody></table></div>
+</section>
+
+<footer class="composition-signal">Composed 2026-12-05 from the ALM4Dataverse comparison (docs/alm-tool-comparison.md) and a source review of ALM4Dataverse commit 4419400, in the ce-ideate format.</footer>
+</main>
+</body>
+</html>
