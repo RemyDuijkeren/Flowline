@@ -47,31 +47,11 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
     {
         var sln = Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first.");
         var layout = await SolutionFileLayout.LoadAsync(RootFolder, cancellationToken);
-        var dataverseSolutionFolder = layout.DataverseSolutionFolder;
 
         SolutionPackService.ValidateBuildFlags(usingExplicitArtifact: false, settings.BinariesFromBuild, settings.NoBuild);
 
-        IReadOnlyList<string> inputPaths = settings.BinariesFromBuild
-            ? [GitUtils.FindRepositoryRoot(RootFolder) ?? RootFolder]
-            : SolutionPackService.GetPackInputPaths(layout, dataverseSolutionFolder);
-        await SolutionPackService.ValidateGitCleanAsync(inputPaths, RootFolder, _capture, "pack", cancellationToken);
-
-        if (FindMappingFile(dataverseSolutionFolder) is { } mappingFile)
-            Console.Info($"Found {mappingFile} — Flowline doesn't read mapping files. pack uses what's committed; --binaries-from-build packs fresh plugin and web resource builds instead.");
-
-        // The drift guard compares build output with the committed binaries; with build output in the zip
-        // that difference is the point, so it doesn't apply.
-        IReadOnlyList<Flowline.Core.Deploy.SlotCopy> buildOutput = [];
-        if (settings.BinariesFromBuild)
-            buildOutput = await SolutionPackService.BuildForPackAsync(Console, _capture, layout, sln.UniqueName, sln.PluginPackageMode, settings.NoBuild, RootFolder, cancellationToken);
-        else
-            await SolutionPackService.ValidateDriftAsync(Console, RuntimeOptions.HasForce("drift"), sln.UniqueName, layout, dataverseSolutionFolder, "pack", cancellationToken);
-
-        var version = DeployCommand.ReadLocalSolutionVersion(dataverseSolutionFolder);
-        var zipPath = SolutionPackService.ResolveZipPath(RootFolder, settings.Output, sln.UniqueName, version, sln.IncludeManaged);
-
-        await SolutionPackService.PackFromCommitAsync(Console, _capture, Logger, sln.UniqueName, dataverseSolutionFolder, RootFolder,
-            zipPath, sln.IncludeManaged, settings.BinariesFromBuild ? buildOutput : null, cancellationToken);
+        var (zipPath, version, _) = await SolutionPackService.ProduceZipAsync(Console, _capture, Logger, layout, sln, RootFolder, settings.Output,
+            settings.BinariesFromBuild, settings.NoBuild, RuntimeOptions.HasForce("drift"), "pack", cancellationToken);
         Console.Ok($"Packed [bold]{sln.UniqueName}[/] {version} ({(sln.IncludeManaged ? "managed" : "unmanaged")})");
 
         if (settings.SkipSolutionCheck)
@@ -100,14 +80,4 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
 
     internal static string BuildCheckerUnavailableMessage(string checkerMessage) =>
         $"{checkerMessage.TrimEnd('.')}, or pass --skip-solution-check to pack without it.";
-
-    /// <summary>A mapping file beside the cdsproj, matched case-insensitively.</summary>
-    internal static string? FindMappingFile(string dataverseSolutionFolder) =>
-        Directory.Exists(dataverseSolutionFolder)
-            ? Directory.EnumerateFiles(dataverseSolutionFolder)
-                .Select(Path.GetFileName)
-                .FirstOrDefault(name => name is not null
-                    && (name.Equals("Mapping.xml", StringComparison.OrdinalIgnoreCase)
-                        || name.Equals("solution-mapping.xml", StringComparison.OrdinalIgnoreCase)))
-            : null;
 }

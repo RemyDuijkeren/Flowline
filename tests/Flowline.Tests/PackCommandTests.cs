@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Flowline.Commands;
+using Flowline.Services;
 using Flowline.Settings;
 
 namespace Flowline.Tests;
@@ -33,7 +34,7 @@ public class PackCommandTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_folder, fileName), "<Mapping />");
 
-        PackCommand.FindMappingFile(_folder).Should().Be(fileName);
+        SolutionPackService.FindMappingFile(_folder).Should().Be(fileName);
     }
 
     [Fact]
@@ -41,8 +42,15 @@ public class PackCommandTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_folder, "Contoso.cdsproj"), "<Project />");
 
-        PackCommand.FindMappingFile(_folder).Should().BeNull();
+        SolutionPackService.FindMappingFile(_folder).Should().BeNull();
     }
+
+    [Theory]
+    [InlineData("pack")]
+    [InlineData("deploy")]
+    public void BuildMappingFileNote_NamesTheCommandThatPacks(string command) =>
+        SolutionPackService.BuildMappingFileNote("Mapping.xml", command)
+            .Should().Be($"Found Mapping.xml — Flowline doesn't read mapping files. {command} uses what's committed; --binaries-from-build packs fresh plugin and web resource builds instead.");
 
     [Fact]
     public void BuildCheckerUnavailableMessage_PointsAtSkipFlag()

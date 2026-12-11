@@ -1,7 +1,10 @@
 using FluentAssertions;
 using Flowline.Core;
+using Flowline.Core.Config;
+using Flowline.Core.Solutions;
 using Flowline.Diagnostics;
 using Flowline.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using Spectre.Console.Testing;
 
 namespace Flowline.Tests;
@@ -93,6 +96,26 @@ public class SolutionPackServiceStagingTests : IDisposable
 
         var act = () => SolutionPackService.EnsureSlotsHaveBinaries(staged);
         act.Should().NotThrow();
+    }
+
+    [Fact]
+    public async Task ProduceZip_DirtyTree_FailsBeforeAnythingIsPacked_NamingTheCallingCommand()
+    {
+        Write("Test.slnx", """<Solution><Project Path="Solution/Contoso.cdsproj" Type="C#" /></Solution>""");
+        Write("Solution/Contoso.cdsproj", "<Project />");
+        Commit();
+        Write("Solution/src/Other/Solution.xml", "<ImportExportXml><Changed /></ImportExportXml>");
+        var layout = await SolutionFileLayout.LoadAsync(_root);
+        var console = new TestConsole();
+
+        var act = () => SolutionPackService.ProduceZipAsync(console, new SubprocessCapture(console), NullLogger.Instance, layout,
+            new ProjectSolution { UniqueName = "Contoso" }, _root, output: null,
+            binariesFromBuild: true, noBuild: false, forceDrift: false, "deploy", CancellationToken.None);
+
+        var thrown = await act.Should().ThrowAsync<FlowlineException>();
+        thrown.Which.ExitCode.Should().Be(ExitCode.DirtyWorkingDirectory);
+        thrown.Which.Message.Should().EndWith("then deploy.");
+        Directory.Exists(Path.Combine(_root, "artifacts")).Should().BeFalse();
     }
 
     async Task<string> Stage()

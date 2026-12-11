@@ -220,6 +220,58 @@ internal static class SolutionPackService
         }
     }
 
+    /// <summary>What the zip step produced: the zip, its version, and the last commit of the deploy inputs (null when git can't name one).</summary>
+    internal sealed record PackedZip(string ZipPath, string Version, string? CommitSha);
+
+    /// <summary>
+    /// Produces the zip from source, the step <c>pack</c> and <c>deploy</c> both run first: the clean-tree check,
+    /// the mapping-file note, the build or the drift check, then the pack. Offline: nothing here contacts an
+    /// environment. <paramref name="command"/> names the caller in guard messages.
+    /// </summary>
+    internal static async Task<PackedZip> ProduceZipAsync(IAnsiConsole console, SubprocessCapture capture, ILogger logger,
+        SolutionFileLayout layout, ProjectSolution sln, string rootFolder, string? output,
+        bool binariesFromBuild, bool noBuild, bool forceDrift, string command, CancellationToken ct)
+    {
+        var dataverseSolutionFolder = layout.DataverseSolutionFolder;
+        IReadOnlyList<string> inputPaths = binariesFromBuild
+            ? [GitUtils.FindRepositoryRoot(rootFolder) ?? rootFolder]
+            : GetPackInputPaths(layout, dataverseSolutionFolder);
+        await ValidateGitCleanAsync(inputPaths, rootFolder, capture, command, ct);
+
+        if (FindMappingFile(dataverseSolutionFolder) is { } mappingFile)
+            console.Info(BuildMappingFileNote(mappingFile, command));
+
+        // The drift guard compares build output with the committed binaries; with build output in the zip
+        // that difference is the point, so it doesn't apply.
+        IReadOnlyList<SlotCopy>? buildOutput = null;
+        if (binariesFromBuild)
+            buildOutput = await BuildForPackAsync(console, capture, layout, sln.UniqueName, sln.PluginPackageMode, noBuild, rootFolder, ct);
+        else
+            await ValidateDriftAsync(console, forceDrift, sln.UniqueName, layout, dataverseSolutionFolder, command, ct);
+
+        var version = DeployCommand.ReadLocalSolutionVersion(dataverseSolutionFolder);
+        var commitSha = await GitUtils.GetLastCommitShaForPathAsync(inputPaths, rootFolder, capture, ct);
+        var zipPath = ResolveZipPath(rootFolder, output, sln.UniqueName, version, sln.IncludeManaged);
+
+        logger.LogInformation("Packing: {SolutionName}", sln.UniqueName);
+        await PackFromCommitAsync(console, capture, logger, sln.UniqueName, dataverseSolutionFolder, rootFolder,
+            zipPath, sln.IncludeManaged, buildOutput, ct);
+        return new PackedZip(zipPath, version, commitSha);
+    }
+
+    /// <summary>A mapping file beside the cdsproj, matched case-insensitively.</summary>
+    internal static string? FindMappingFile(string dataverseSolutionFolder) =>
+        Directory.Exists(dataverseSolutionFolder)
+            ? Directory.EnumerateFiles(dataverseSolutionFolder)
+                .Select(Path.GetFileName)
+                .FirstOrDefault(name => name is not null
+                    && (name.Equals("Mapping.xml", StringComparison.OrdinalIgnoreCase)
+                        || name.Equals("solution-mapping.xml", StringComparison.OrdinalIgnoreCase)))
+            : null;
+
+    internal static string BuildMappingFileNote(string mappingFile, string command) =>
+        $"Found {mappingFile} — Flowline doesn't read mapping files. {command} uses what's committed; --binaries-from-build packs fresh plugin and web resource builds instead.";
+
     /// <summary>Best effort: a staged folder left behind sits in the system temp folder, never in the repo.</summary>
     internal static void DeleteStagedFolder(string staged, ILogger? logger)
     {
