@@ -123,8 +123,8 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
 
     public enum DeployStep
     {
-        ResolveTarget, ReadManifest, IdentityNote, GitClean, Build, TargetCheck, ReadLocalVersion,
-        CheckNameAndManaged, DtapGate, FirstImport, Drift, Connect, HoldingCheck, Pack, CiHandoff
+        ResolveTarget, ProduceZip, RouteLine, ReadManifest, CheckNameAndManaged, TargetCheck,
+        DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff
     }
 
     internal static DeployRoute ResolveRoute(bool usingExplicitArtifact, bool standalone) =>
@@ -133,35 +133,32 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         : DeployRoute.ZipInProject;
 
     // The order of the checks before import, per route. The command walks this list, so the tests that pin
-    // it pin what runs. Only the route and flags shape it: a step whose need is known only at runtime (the
-    // first-import confirmation, the holding-solution check) stays in the list and decides inside its body.
-    internal static IReadOnlyList<DeployStep> PlanSteps(DeployRoute route, bool binariesFromBuild, bool dryRun)
+    // it pin what runs. Every route resolves the target offline first, then gets its zip (packed from source,
+    // or given with --path), and from there runs the same checks. Everything offline comes before the first
+    // environment contact. A step whose need is known only at runtime (the first-import confirmation, the
+    // holding-solution check) stays in the list and decides inside its body.
+    internal static IReadOnlyList<DeployStep> PlanSteps(DeployRoute route, bool dryRun)
     {
         List<DeployStep> steps = [DeployStep.ResolveTarget];
-        switch (route)
-        {
-            case DeployRoute.FromSource:
-                steps.Add(DeployStep.GitClean);
-                if (binariesFromBuild) steps.Add(DeployStep.Build);
-                steps.AddRange([DeployStep.TargetCheck, DeployStep.ReadLocalVersion, DeployStep.DtapGate, DeployStep.FirstImport]);
-                // With build output in the zip, the difference the drift guard reports is the point.
-                if (!binariesFromBuild) steps.Add(DeployStep.Drift);
-                steps.AddRange([DeployStep.Connect, DeployStep.HoldingCheck, DeployStep.Pack]);
-                break;
-            case DeployRoute.ZipInProject:
-                steps.AddRange([DeployStep.TargetCheck, DeployStep.ReadManifest, DeployStep.CheckNameAndManaged,
-                    DeployStep.DtapGate, DeployStep.FirstImport, DeployStep.Connect, DeployStep.HoldingCheck]);
-                break;
-            case DeployRoute.Standalone:
-                steps.AddRange([DeployStep.ReadManifest, DeployStep.IdentityNote, DeployStep.TargetCheck,
-                    DeployStep.DtapGate, DeployStep.FirstImport, DeployStep.Connect, DeployStep.HoldingCheck]);
-                break;
-        }
+        if (route == DeployRoute.FromSource) steps.Add(DeployStep.ProduceZip);
+        steps.AddRange([DeployStep.RouteLine, DeployStep.ReadManifest]);
+        // Standalone takes its identity from this same manifest, so comparing it back could only pass.
+        if (route == DeployRoute.ZipInProject) steps.Add(DeployStep.CheckNameAndManaged);
+        steps.AddRange([DeployStep.TargetCheck, DeployStep.DtapGate, DeployStep.FirstImport, DeployStep.Connect, DeployStep.HoldingCheck]);
 
         // The CI handoff passes a zip on to a later pipeline stage for real promotion; a dry run never produces one.
         if (!dryRun) steps.Add(DeployStep.CiHandoff);
         return steps;
     }
+
+    // One line naming what this deploy imports, printed before the environment check on every route.
+    internal static string BuildRouteLine(DeployRoute route, string zipFileName, string? commitSha) => route switch
+    {
+        DeployRoute.FromSource when !string.IsNullOrEmpty(commitSha) => $"Deploying {zipFileName}, packed from commit {commitSha[..Math.Min(7, commitSha.Length)]}.",
+        DeployRoute.FromSource => $"Deploying {zipFileName}, packed from this checkout.",
+        DeployRoute.ZipInProject => $"Deploying {zipFileName} from --path.",
+        _ => $"Deploying {zipFileName} standalone: no project here, so its identity comes from the zip.",
+    };
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
@@ -174,10 +171,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         (string Url, EnvironmentRole? Role) target = (null!, null);
         ProjectSolution sln = null!;
         (string Version, bool Managed, string? UniqueName) artifactManifest = default;
-        SolutionFileLayout? layout = null;
         string? dataverseSolutionFolder = null;
-        IReadOnlyList<string> deploymentInputPaths = [];
-        IReadOnlyList<SlotCopy> buildOutput = [];
         EnvironmentInfo targetEnv = null!;
         var existingSolutionInTarget = false;
         PacProfile resolvedProfile = null!;
@@ -189,7 +183,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         IOrganizationServiceAsync2 service = null!;
         var packagePath = settings.Path!;
 
-        foreach (var step in PlanSteps(route, settings.BinariesFromBuild, settings.DryRun))
+        foreach (var step in PlanSteps(route, settings.DryRun))
         {
             switch (step)
             {
@@ -201,51 +195,36 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     break;
 
                 case DeployStep.ReadManifest:
+                    // The DTAP gate takes its version from the zip on every route, the one thing actually imported.
                     // The zip is parsed once per run, so one deploy can never act on two answers.
-                    artifactManifest = ReadArtifactSolutionManifest(settings.Path!);
+                    artifactManifest = ReadArtifactSolutionManifest(packagePath);
                     gateVersion = artifactManifest.Version;
                     if (standalone)
                         sln = ResolveStandaloneSolution(settings.Path!, artifactManifest);
                     break;
 
                 case DeployStep.CheckNameAndManaged:
-                    // Standalone skips both: its identity was derived from this same manifest, so comparing it
-                    // back could only pass. Inside a project, config is an independent source worth checking.
+                    // Inside a project, config is an independent source worth checking the given zip against.
                     ValidateArtifactSolutionName(artifactManifest.UniqueName, sln.UniqueName, settings.Path!, standalone);
                     ValidateArtifactManagedFlag(artifactManifest.Managed, sln.IncludeManaged);
                     break;
 
-                case DeployStep.IdentityNote:
-                    // A CI job in a scratch folder has no other way to tell which mode it got or where identity came from.
-                    Console.Info(BuildStandaloneIdentityNote(Path.GetFileName(settings.Path!)));
-                    break;
-
-                case DeployStep.GitClean:
-                    // Only the packed route reads the Dataverse solution folder, so `deploy --path <zip>` still works
-                    // in a checkout without a solution file. The layout is loaded once and threaded through every
-                    // read below, so one deploy never parses the solution file twice and acts on two answers.
-                    layout = await SolutionFileLayout.LoadAsync(slnFolder, cancellationToken);
+                case DeployStep.ProduceZip:
+                    // Packed before any environment is contacted, so every offline failure (dirty tree, build,
+                    // drift, pack) comes first. Only this route reads the Dataverse solution folder, so
+                    // `deploy --path <zip>` still works in a checkout without a solution file.
+                    var layout = await SolutionFileLayout.LoadAsync(slnFolder, cancellationToken);
                     dataverseSolutionFolder = layout.DataverseSolutionFolder;
-                    deploymentInputPaths = settings.BinariesFromBuild
-                        ? [GitUtils.FindRepositoryRoot(RootFolder) ?? RootFolder]
-                        : SolutionPackService.GetPackInputPaths(layout, dataverseSolutionFolder);
-                    await SolutionPackService.ValidateGitCleanAsync(deploymentInputPaths, RootFolder, _capture, "deploy", cancellationToken);
+                    (packagePath, _, currentCommitSha) = await SolutionPackService.ProduceZipAsync(Console, _capture, Logger, layout, sln, RootFolder, output: null,
+                        settings.BinariesFromBuild, settings.NoBuild, RuntimeOptions.HasForce("drift"), "deploy", cancellationToken);
                     break;
 
-                case DeployStep.Build:
-                    // Offline, so a build or slot mismatch fails before any target check or connection. A slot
-                    // without a committed binary is caught at the pack step.
-                    buildOutput = await SolutionPackService.BuildForPackAsync(Console, _capture, layout!, sln.UniqueName, sln.PluginPackageMode, settings.NoBuild, RootFolder, cancellationToken);
+                case DeployStep.RouteLine:
+                    Console.Info(Markup.Escape(BuildRouteLine(route, Path.GetFileName(packagePath), currentCommitSha)));
                     break;
 
                 case DeployStep.TargetCheck:
                     (targetEnv, existingSolutionInTarget, resolvedProfile) = await ValidateTargetAsync(target, sln, settings, cancellationToken);
-                    break;
-
-                case DeployStep.ReadLocalVersion:
-                    // Read cheaply from the local Solution.xml so the DTAP gate fails fast, ahead of the pack.
-                    currentCommitSha = await GitUtils.GetLastCommitShaForPathAsync(deploymentInputPaths, RootFolder, _capture, cancellationToken);
-                    gateVersion = ReadLocalSolutionVersion(dataverseSolutionFolder!);
                     break;
 
                 case DeployStep.DtapGate:
@@ -270,10 +249,6 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                         Console.Info("Deploy cancelled. Re-run with --force first-import to skip this confirmation.");
                         return (int)ResolveFirstImportDeclinedExitCode();
                     }
-                    break;
-
-                case DeployStep.Drift:
-                    await SolutionPackService.ValidateDriftAsync(Console, RuntimeOptions.HasForce("drift"), sln.UniqueName, layout!, dataverseSolutionFolder!, "deploy", cancellationToken);
                     break;
 
                 case DeployStep.Connect:
@@ -321,20 +296,13 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
 
                 case DeployStep.HoldingCheck:
                     // A <Solution>_Upgrade holding solution left by an earlier staged upgrade blocks every further upgrade,
-                    // and pac reports it only as a failed import. Checked before pack, backup and solution checker so it
+                    // and pac reports it only as a failed import. Checked before backup and solution checker so it
                     // fails in seconds, under --dry-run too. Only the managed upgrade path can meet one: a holding solution
                     // is always managed, and unmanaged over managed is already refused in ValidateTargetAsync.
                     if (!useStageAndUpgrade) break;
                     var holdingVersion = await new SolutionReader().GetInstalledVersionAsync(service, HoldingSolutionName(sln.UniqueName), cancellationToken);
                     if (BuildPendingUpgradeMessage(sln.UniqueName, holdingVersion, gateVersion, targetEnv.DisplayName!, target.Url) is { } pendingUpgrade)
                         throw new FlowlineException(ExitCode.ValidationFailed, pendingUpgrade);
-                    break;
-
-                case DeployStep.Pack:
-                    Logger.LogInformation("Packing: {SolutionName}", sln.UniqueName);
-                    packagePath = SolutionPackService.ResolveZipPath(slnFolder, output: null, sln.UniqueName, gateVersion, sln.IncludeManaged);
-                    await SolutionPackService.PackFromCommitAsync(Console, _capture, Logger, sln.UniqueName, dataverseSolutionFolder!, RootFolder,
-                        packagePath, sln.IncludeManaged, settings.BinariesFromBuild ? buildOutput : null, cancellationToken);
                     break;
 
                 case DeployStep.CiHandoff:
@@ -374,7 +342,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             // checkoutSolutionSrcRoot or any Provenance value the engine computed (KTD2: the engine's own
             // report stays commit-agnostic). Silent on the trusted case, per tone-of-voice's "no preamble" —
             // only the degraded routes have anything to say.
-            await PrintProvenanceTrustNoteAsync(usingExplicitArtifact, slnFolder, currentCommitSha, gateVersion, cancellationToken);
+            await PrintProvenanceTrustNoteAsync(route == DeployRoute.FromSource, slnFolder, currentCommitSha, gateVersion, cancellationToken);
 
             foreach (var postDeployService in activeServices)
                 await postDeployService.RunPreImportAsync(postDeployContext, cancellationToken);
@@ -403,7 +371,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             // Claiming every finding is an orphan was true while orphan cleanup was the only reporter.
             // Printed on every landed import, findings or not: the pointer records what is installed. Flowline
             // never writes git itself, so the user runs the tag and push under their own rights.
-            if (BuildDeployedTagHint(target.Role, usingExplicitArtifact ? null : currentCommitSha, sln.UniqueName, gateVersion) is { } tagHint)
+            if (BuildDeployedTagHint(target.Role, currentCommitSha, sln.UniqueName, gateVersion) is { } tagHint)
                 Console.Info(Markup.Escape(tagHint));
 
             var resolvedExitCode = ResolvePostImportExitCode(postImportOutcomes);
@@ -613,7 +581,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             : throw new FlowlineException(ExitCode.ValidationFailed,
                 $"'{artifactPath}' has no <UniqueName> in its solution manifest — can't identify what to deploy in standalone mode.");
 
-    // R14: standalone-only — see the call site's comment for why project mode stays silent here.
+    // For drift and settings in standalone mode. Deploy names its standalone input in its route line instead.
     internal static string BuildStandaloneIdentityNote(string artifactFileName) =>
         $"Standalone — no project here, identity from '{artifactFileName}'.";
 
@@ -828,17 +796,17 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     // (KTD2 keeps OrphanCleanupService's own report commit-agnostic). This never feeds back into
     // checkoutSolutionSrcRoot or any Provenance value — it's a read-only probe run purely to decide which
     // disclaimer (if any) to print before the report.
-    async Task PrintProvenanceTrustNoteAsync(bool usingExplicitArtifact, string slnFolder, string? currentCommitSha, string artifactVersion, CancellationToken ct)
+    async Task PrintProvenanceTrustNoteAsync(bool packedFromCheckout, string slnFolder, string? currentCommitSha, string artifactVersion, CancellationToken ct)
     {
-        if (!usingExplicitArtifact)
+        if (packedFromCheckout)
         {
             var note = BuildPackedRouteProvenanceNote(currentCommitSha);
             if (note != null) Console.Info(note);
             return;
         }
 
-        // The real "inside a project" discriminator: not usingExplicitArtifact's own null `layout` (both
-        // --path sub-routes leave that null, see the comment above where it's resolved), but whether a
+        // The real "inside a project" discriminator: not the null `layout` (both --path sub-routes leave
+        // that null, since only the packed route loads it), but whether a
         // solution file — and, past it, the checkout's own Solution/src — is resolvable from here at all.
         // A CI checkout carrying only the artifact (no solution file) resolves neither and falls into the
         // catch below, which is the stand-alone route.

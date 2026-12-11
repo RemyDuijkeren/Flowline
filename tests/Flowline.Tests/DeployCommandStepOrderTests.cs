@@ -8,42 +8,58 @@ namespace Flowline.Tests;
 // expected sequence that changes here is a visible change to what a deploy prints and which failure wins.
 public class DeployCommandStepOrderTests
 {
-    static IReadOnlyList<DeployCommand.DeployStep> Steps(DeployCommand.DeployRoute route, bool binariesFromBuild = false, bool dryRun = false) =>
-        DeployCommand.PlanSteps(route, binariesFromBuild, dryRun);
+    static IReadOnlyList<DeployCommand.DeployStep> Steps(DeployCommand.DeployRoute route, bool dryRun = false) =>
+        DeployCommand.PlanSteps(route, dryRun);
 
+    // The target is resolved offline first, so a bad target fails before anything is packed, even on a dirty tree.
+    // Then the zip is packed before any environment is contacted, and the gate reads the zip's own version.
     [Fact]
-    public void FromSource_PacksAfterTheEnvironmentChecks_VersionFromLocalSolutionXml() =>
+    public void FromSource_PacksFirst_ThenTheSharedChecks() =>
         Steps(DeployCommand.DeployRoute.FromSource).Should().Equal(
-            ResolveTarget, GitClean, TargetCheck, ReadLocalVersion, DtapGate, FirstImport, Drift, Connect, HoldingCheck, Pack, CiHandoff);
+            ResolveTarget, ProduceZip, RouteLine, ReadManifest, TargetCheck, DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff);
 
     [Fact]
-    public void FromSource_BinariesFromBuild_BuildsAfterGitClean_SkipsDrift() =>
-        Steps(DeployCommand.DeployRoute.FromSource, binariesFromBuild: true).Should().Equal(
-            ResolveTarget, GitClean, Build, TargetCheck, ReadLocalVersion, DtapGate, FirstImport, Connect, HoldingCheck, Pack, CiHandoff);
-
-    [Fact]
-    public void ZipInProject_ReadsManifestAfterTargetCheck_ChecksNameAndManaged_NoGitCleanDriftOrPack() =>
+    public void ZipInProject_ChecksNameAndManagedBeforeTheEnvironment() =>
         Steps(DeployCommand.DeployRoute.ZipInProject).Should().Equal(
-            ResolveTarget, TargetCheck, ReadManifest, CheckNameAndManaged, DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff);
+            ResolveTarget, RouteLine, ReadManifest, CheckNameAndManaged, TargetCheck, DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff);
 
     [Fact]
-    public void Standalone_ReadsManifestAndPrintsIdentityBeforeTargetCheck_NoNameOrManagedCheck() =>
+    public void Standalone_NoNameOrManagedCheck() =>
         Steps(DeployCommand.DeployRoute.Standalone).Should().Equal(
-            ResolveTarget, ReadManifest, IdentityNote, TargetCheck, DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff);
+            ResolveTarget, RouteLine, ReadManifest, TargetCheck, DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff);
 
     [Theory]
-    [InlineData(DeployCommand.DeployRoute.FromSource, false)]
-    [InlineData(DeployCommand.DeployRoute.FromSource, true)]
-    [InlineData(DeployCommand.DeployRoute.ZipInProject, false)]
-    [InlineData(DeployCommand.DeployRoute.Standalone, false)]
-    public void DryRun_DropsOnlyTheCiHandoff(DeployCommand.DeployRoute route, bool binariesFromBuild)
+    [InlineData(DeployCommand.DeployRoute.FromSource)]
+    [InlineData(DeployCommand.DeployRoute.ZipInProject)]
+    [InlineData(DeployCommand.DeployRoute.Standalone)]
+    public void DryRun_DropsOnlyTheCiHandoff(DeployCommand.DeployRoute route)
     {
-        var real = Steps(route, binariesFromBuild);
-        var dry = Steps(route, binariesFromBuild, dryRun: true);
+        var real = Steps(route);
+        var dry = Steps(route, dryRun: true);
 
         real.Should().EndWith(CiHandoff);
         dry.Should().Equal(real.Take(real.Count - 1));
     }
+
+    [Fact]
+    public void RouteLine_FromSource_NamesZipAndShortCommit() =>
+        DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.FromSource, "Contoso_1_2_0_0_unmanaged.zip", "0123456789abcdef")
+            .Should().Be("Deploying Contoso_1_2_0_0_unmanaged.zip, packed from commit 0123456.");
+
+    [Fact]
+    public void RouteLine_FromSource_NoCommit_StillSaysItWasPackedHere() =>
+        DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.FromSource, "Contoso_1_2_0_0_unmanaged.zip", null)
+            .Should().Be("Deploying Contoso_1_2_0_0_unmanaged.zip, packed from this checkout.");
+
+    [Fact]
+    public void RouteLine_ZipInProject_NamesThePathFlag() =>
+        DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.ZipInProject, "build.zip", null)
+            .Should().Be("Deploying build.zip from --path.");
+
+    [Fact]
+    public void RouteLine_Standalone_SaysWhereIdentityComesFrom() =>
+        DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.Standalone, "build.zip", null)
+            .Should().Be("Deploying build.zip standalone: no project here, so its identity comes from the zip.");
 
     [Theory]
     [InlineData(false, false, DeployCommand.DeployRoute.FromSource)]
