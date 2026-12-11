@@ -154,10 +154,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     // One line naming what this deploy imports, printed before the environment check on every route.
     internal static string BuildRouteLine(DeployRoute route, string zipFileName, string? commitSha) => route switch
     {
-        DeployRoute.FromSource when !string.IsNullOrEmpty(commitSha) => $"Deploying {zipFileName}, packed from commit {commitSha[..Math.Min(7, commitSha.Length)]}.",
-        DeployRoute.FromSource => $"Deploying {zipFileName}, packed from this checkout.",
-        DeployRoute.ZipInProject => $"Deploying {zipFileName} from --path.",
-        _ => $"Deploying {zipFileName} standalone: no project here, so its identity comes from the zip.",
+        DeployRoute.FromSource when !string.IsNullOrEmpty(commitSha) => $"Zip: {zipFileName}, packed from commit {commitSha[..Math.Min(7, commitSha.Length)]}",
+        DeployRoute.FromSource => $"Zip: {zipFileName}, packed from this checkout",
+        DeployRoute.ZipInProject => $"Zip: {zipFileName}, from --path",
+        _ => $"Zip: {zipFileName}, standalone (no project here, identity from the zip)",
     };
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)

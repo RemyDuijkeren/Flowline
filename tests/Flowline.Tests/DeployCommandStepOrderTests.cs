@@ -44,22 +44,22 @@ public class DeployCommandStepOrderTests
     [Fact]
     public void RouteLine_FromSource_NamesZipAndShortCommit() =>
         DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.FromSource, "Contoso_1_2_0_0_unmanaged.zip", "0123456789abcdef")
-            .Should().Be("Deploying Contoso_1_2_0_0_unmanaged.zip, packed from commit 0123456.");
+            .Should().Be("Zip: Contoso_1_2_0_0_unmanaged.zip, packed from commit 0123456");
 
     [Fact]
     public void RouteLine_FromSource_NoCommit_StillSaysItWasPackedHere() =>
         DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.FromSource, "Contoso_1_2_0_0_unmanaged.zip", null)
-            .Should().Be("Deploying Contoso_1_2_0_0_unmanaged.zip, packed from this checkout.");
+            .Should().Be("Zip: Contoso_1_2_0_0_unmanaged.zip, packed from this checkout");
 
     [Fact]
     public void RouteLine_ZipInProject_NamesThePathFlag() =>
         DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.ZipInProject, "build.zip", null)
-            .Should().Be("Deploying build.zip from --path.");
+            .Should().Be("Zip: build.zip, from --path");
 
     [Fact]
     public void RouteLine_Standalone_SaysWhereIdentityComesFrom() =>
         DeployCommand.BuildRouteLine(DeployCommand.DeployRoute.Standalone, "build.zip", null)
-            .Should().Be("Deploying build.zip standalone: no project here, so its identity comes from the zip.");
+            .Should().Be("Zip: build.zip, standalone (no project here, identity from the zip)");
 
     [Theory]
     [InlineData(false, false, DeployCommand.DeployRoute.FromSource)]
