@@ -91,6 +91,8 @@ resolve version and PACK (:288) -> unpack imported zip ->
 pre-import services (:332-333) -> import (:345) -> post-import services (:348-349)
 ```
 
+**Update (2026-12-11):** `deploy` now produces its zip first, offline (git-clean, drift or build, pack), then runs the target check, DTAP gate, first-import confirm and holding check, then unpack, pre-import services, import and post-import services. The line numbers above are from the older layout.
+
 Pre-import runs after pack, not before it as an earlier version of this doc said. `--dry-run` stops after pre-import (`:338-342`). Pre-import services run for dry run and real deploy alike, so the orphan report is identical.
 
 ### Cross-solution components: remove, do not delete
