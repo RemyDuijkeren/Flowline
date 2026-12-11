@@ -19,6 +19,7 @@ using Flowline.Settings;
 using Flowline.Utils;
 using Spectre.Console;
 using Microsoft.Extensions.Logging;
+using Microsoft.PowerPlatform.Dataverse.Client;
 using Spectre.Console.Cli;
 
 namespace Flowline.Commands;
@@ -116,195 +117,235 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     internal static bool ResolveStandalone(string? path, string startDir) =>
         !string.IsNullOrWhiteSpace(path) && FindFlowlineProjectRoot(startDir) is null;
 
+    // Which input a deploy imports: a zip packed from this checkout, a zip given with --path inside a
+    // project, or a zip given with --path where there is no project at all.
+    public enum DeployRoute { FromSource, ZipInProject, Standalone }
+
+    public enum DeployStep
+    {
+        ResolveTarget, ReadManifest, IdentityNote, GitClean, Build, TargetCheck, ReadLocalVersion,
+        CheckNameAndManaged, DtapGate, FirstImport, Drift, Connect, HoldingCheck, Pack, CiHandoff
+    }
+
+    internal static DeployRoute ResolveRoute(bool usingExplicitArtifact, bool standalone) =>
+        !usingExplicitArtifact ? DeployRoute.FromSource
+        : standalone ? DeployRoute.Standalone
+        : DeployRoute.ZipInProject;
+
+    // The order of the checks before import, per route. The command walks this list, so the tests that pin
+    // it pin what runs. Only the route and flags shape it: a step whose need is known only at runtime (the
+    // first-import confirmation, the holding-solution check) stays in the list and decides inside its body.
+    internal static IReadOnlyList<DeployStep> PlanSteps(DeployRoute route, bool binariesFromBuild, bool dryRun)
+    {
+        List<DeployStep> steps = [DeployStep.ResolveTarget];
+        switch (route)
+        {
+            case DeployRoute.FromSource:
+                steps.Add(DeployStep.GitClean);
+                if (binariesFromBuild) steps.Add(DeployStep.Build);
+                steps.AddRange([DeployStep.TargetCheck, DeployStep.ReadLocalVersion, DeployStep.DtapGate, DeployStep.FirstImport]);
+                // With build output in the zip, the difference the drift guard reports is the point.
+                if (!binariesFromBuild) steps.Add(DeployStep.Drift);
+                steps.AddRange([DeployStep.Connect, DeployStep.HoldingCheck, DeployStep.Pack]);
+                break;
+            case DeployRoute.ZipInProject:
+                steps.AddRange([DeployStep.TargetCheck, DeployStep.ReadManifest, DeployStep.CheckNameAndManaged,
+                    DeployStep.DtapGate, DeployStep.FirstImport, DeployStep.Connect, DeployStep.HoldingCheck]);
+                break;
+            case DeployRoute.Standalone:
+                steps.AddRange([DeployStep.ReadManifest, DeployStep.IdentityNote, DeployStep.TargetCheck,
+                    DeployStep.DtapGate, DeployStep.FirstImport, DeployStep.Connect, DeployStep.HoldingCheck]);
+                break;
+        }
+
+        // The CI handoff passes a zip on to a later pipeline stage for real promotion; a dry run never produces one.
+        if (!dryRun) steps.Add(DeployStep.CiHandoff);
+        return steps;
+    }
+
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
         var usingExplicitArtifact = !string.IsNullOrWhiteSpace(settings.Path);
         SolutionPackService.ValidateBuildFlags(usingExplicitArtifact, settings.BinariesFromBuild, settings.NoBuild);
         var standalone = IsStandalone(settings);
-        var target = ResolveTarget(settings.Target, Config, standalone);
-        var targetUrl = target.Url;
-
-        // U3/KTD2: standalone only, and hoisted this high only because standalone builds its
-        // ProjectSolution from this manifest instead of Config, and `sln` is consumed below (target
-        // validation, artifact path) before the `usingExplicitArtifact` branch that used to own this read.
-        // Deliberately NOT hoisted for --path inside a project (R2: that route must behave exactly as it
-        // does today). Hoisting it there too would move a corrupt-zip failure ahead of ValidateTargetAsync,
-        // so the environment check line and its round-trip would stop happening first — a visible reordering
-        // of project-mode output, which the Goal Capsule puts out of scope. That route keeps reading the
-        // manifest at its original point below; each route still parses the zip exactly once.
-        var artifactManifest = standalone
-            ? ReadArtifactSolutionManifest(settings.Path!)
-            : ((string Version, bool Managed, string? UniqueName)?)null;
-
-        var sln = standalone
-            ? ResolveStandaloneSolution(settings.Path!, artifactManifest!.Value)
-            : Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first.");
-
-        // R14: standalone only — a CI job in a scratch folder has no other way to tell which mode it
-        // got or where identity came from. Project mode says nothing new here: identity has always come
-        // from config, and the Goal Capsule scopes this plan out of changing project-mode output.
-        if (standalone)
-            Console.Info(BuildStandaloneIdentityNote(Path.GetFileName(settings.Path!)));
-
+        var route = ResolveRoute(usingExplicitArtifact, standalone);
         var slnFolder = RootFolder;
 
-        // --path supplies a prebuilt artifact packed elsewhere, so nothing on that route reads the Dataverse
-        // solution folder — not the git-clean scope, the DTAP gate's local version, the drift check, or the pack.
-        // Resolve it only when a route needs it, so `deploy --path <zip>` still works in a repo without a
-        // solution file (a CI checkout carrying only the artifact), the way it did before discovery replaced
-        // the on-disk cdsproj check. On the packed route the layout is loaded once and threaded through
-        // every read below, so one deploy never parses the solution file twice and acts on two answers.
-        var layout = usingExplicitArtifact
-            ? null
-            : await SolutionFileLayout.LoadAsync(slnFolder, cancellationToken);
-        var dataverseSolutionFolder = layout?.DataverseSolutionFolder;
-
-        // --path supplies an artifact that wasn't necessarily packed from the current local tree, so neither
-        // check is meaningful there: git-clean and drift both assume packagePath is derived from the
-        // Dataverse solution folder's src/.
+        (string Url, EnvironmentRole? Role) target = (null!, null);
+        ProjectSolution sln = null!;
+        (string Version, bool Managed, string? UniqueName) artifactManifest = default;
+        SolutionFileLayout? layout = null;
+        string? dataverseSolutionFolder = null;
         IReadOnlyList<string> deploymentInputPaths = [];
         IReadOnlyList<SlotCopy> buildOutput = [];
-        if (!usingExplicitArtifact)
-        {
-            deploymentInputPaths = settings.BinariesFromBuild
-                ? [GitUtils.FindRepositoryRoot(RootFolder) ?? RootFolder]
-                : SolutionPackService.GetPackInputPaths(layout!, dataverseSolutionFolder!); // non-null on the packed route
-            await SolutionPackService.ValidateGitCleanAsync(deploymentInputPaths, RootFolder, _capture, "deploy", cancellationToken);
-
-            // Offline, so a build or slot mismatch fails before any target check or connection. A slot without a
-            // committed binary is caught at the pack step.
-            if (settings.BinariesFromBuild)
-                buildOutput = await SolutionPackService.BuildForPackAsync(Console, _capture, layout!, sln.UniqueName, sln.PluginPackageMode, settings.NoBuild, RootFolder, cancellationToken);
-        }
-
-        var (targetEnv, existingSolutionInTarget, resolvedProfile) = await ValidateTargetAsync(target, sln, settings, cancellationToken);
-
-        // Resolve the DTAP gate's version cheaply (artifact manifest or local Solution.xml) so the gate keeps
-        // failing fast before any expensive work — packing itself is deferred past the gate below.
-        string gateVersion;
+        EnvironmentInfo targetEnv = null!;
+        var existingSolutionInTarget = false;
+        PacProfile resolvedProfile = null!;
+        string gateVersion = null!;
         string? currentCommitSha = null;
+        var useStageAndUpgrade = false;
+        var runMode = RunMode.Normal;
+        var publishChanges = false;
+        IOrganizationServiceAsync2 service = null!;
+        var packagePath = settings.Path!;
 
-        if (usingExplicitArtifact)
+        foreach (var step in PlanSteps(route, settings.BinariesFromBuild, settings.DryRun))
         {
-            // Standalone already read this above (it needed the unique name to build `sln` at all);
-            // --path inside a project reads it here, exactly where it always did. Either way the zip is
-            // parsed once per run, so one deploy can never act on two answers.
-            var (artifactVersion, artifactManaged, artifactUniqueName) = artifactManifest ?? ReadArtifactSolutionManifest(settings.Path!);
-            ValidateArtifactSolutionName(artifactUniqueName, sln.UniqueName, settings.Path!, standalone);
-            // KTD2/KTD3: standalone's sln.IncludeManaged is itself derived from this same artifact
-            // manifest above (ResolveStandaloneSolution) — comparing it back here would always pass, so
-            // skip it there. Project mode's --path still compares against a genuinely independent source
-            // (config), so the check stays live for that route.
-            if (!standalone)
-                ValidateArtifactManagedFlag(artifactManaged, sln.IncludeManaged);
-            gateVersion = artifactVersion;
-        }
-        else
-        {
-            currentCommitSha = await GitUtils.GetLastCommitShaForPathAsync(deploymentInputPaths, RootFolder, _capture, cancellationToken);
-            gateVersion = ReadLocalSolutionVersion(dataverseSolutionFolder!); // non-null on the packed route
-        }
-
-        await ValidateDtapGateAsync(sln, gateVersion, targetUrl, settings, cancellationToken);
-
-        // ValidateDtapGateAsync's predecessor resolution (U4) can switch PAC's active profile away
-        // from the target when predecessor and target use different auth profiles — re-guard the
-        // target here so every pac.exe call below (import, etc.) runs under the right profile again.
-        await ProfileResolutionService.ResolveAsync(targetUrl, cancellationToken);
-
-        // R8: placed after the DTAP gate, not right after ValidateTargetAsync — a `dev` target is already
-        // rejected by the gate's DevBlock outcome above, so a first-import confirmation would otherwise fire
-        // on a deploy that's about to be blocked moments later anyway.
-        if (!existingSolutionInTarget)
-        {
-            if (settings.DryRun)
+            switch (step)
             {
-                Console.Info(BuildFirstImportDryRunNote(sln.UniqueName, targetEnv.DisplayName!, sln.IncludeManaged));
+                case DeployStep.ResolveTarget:
+                    target = ResolveTarget(settings.Target, Config, standalone);
+                    // Standalone has no config: its identity comes from the zip manifest instead.
+                    if (!standalone)
+                        sln = Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first.");
+                    break;
+
+                case DeployStep.ReadManifest:
+                    // The zip is parsed once per run, so one deploy can never act on two answers.
+                    artifactManifest = ReadArtifactSolutionManifest(settings.Path!);
+                    gateVersion = artifactManifest.Version;
+                    if (standalone)
+                        sln = ResolveStandaloneSolution(settings.Path!, artifactManifest);
+                    break;
+
+                case DeployStep.CheckNameAndManaged:
+                    // Standalone skips both: its identity was derived from this same manifest, so comparing it
+                    // back could only pass. Inside a project, config is an independent source worth checking.
+                    ValidateArtifactSolutionName(artifactManifest.UniqueName, sln.UniqueName, settings.Path!, standalone);
+                    ValidateArtifactManagedFlag(artifactManifest.Managed, sln.IncludeManaged);
+                    break;
+
+                case DeployStep.IdentityNote:
+                    // A CI job in a scratch folder has no other way to tell which mode it got or where identity came from.
+                    Console.Info(BuildStandaloneIdentityNote(Path.GetFileName(settings.Path!)));
+                    break;
+
+                case DeployStep.GitClean:
+                    // Only the packed route reads the Dataverse solution folder, so `deploy --path <zip>` still works
+                    // in a checkout without a solution file. The layout is loaded once and threaded through every
+                    // read below, so one deploy never parses the solution file twice and acts on two answers.
+                    layout = await SolutionFileLayout.LoadAsync(slnFolder, cancellationToken);
+                    dataverseSolutionFolder = layout.DataverseSolutionFolder;
+                    deploymentInputPaths = settings.BinariesFromBuild
+                        ? [GitUtils.FindRepositoryRoot(RootFolder) ?? RootFolder]
+                        : SolutionPackService.GetPackInputPaths(layout, dataverseSolutionFolder);
+                    await SolutionPackService.ValidateGitCleanAsync(deploymentInputPaths, RootFolder, _capture, "deploy", cancellationToken);
+                    break;
+
+                case DeployStep.Build:
+                    // Offline, so a build or slot mismatch fails before any target check or connection. A slot
+                    // without a committed binary is caught at the pack step.
+                    buildOutput = await SolutionPackService.BuildForPackAsync(Console, _capture, layout!, sln.UniqueName, sln.PluginPackageMode, settings.NoBuild, RootFolder, cancellationToken);
+                    break;
+
+                case DeployStep.TargetCheck:
+                    (targetEnv, existingSolutionInTarget, resolvedProfile) = await ValidateTargetAsync(target, sln, settings, cancellationToken);
+                    break;
+
+                case DeployStep.ReadLocalVersion:
+                    // Read cheaply from the local Solution.xml so the DTAP gate fails fast, ahead of the pack.
+                    currentCommitSha = await GitUtils.GetLastCommitShaForPathAsync(deploymentInputPaths, RootFolder, _capture, cancellationToken);
+                    gateVersion = ReadLocalSolutionVersion(dataverseSolutionFolder!);
+                    break;
+
+                case DeployStep.DtapGate:
+                    await ValidateDtapGateAsync(sln, gateVersion, target.Url, settings, cancellationToken);
+                    // ValidateDtapGateAsync's predecessor resolution (U4) can switch PAC's active profile away
+                    // from the target when predecessor and target use different auth profiles — re-guard the
+                    // target here so every pac.exe call below (import, etc.) runs under the right profile again.
+                    await ProfileResolutionService.ResolveAsync(target.Url, cancellationToken);
+                    break;
+
+                case DeployStep.FirstImport:
+                    // R8: placed after the DTAP gate, not right after ValidateTargetAsync — a `dev` target is already
+                    // rejected by the gate's DevBlock outcome above, so a first-import confirmation would otherwise fire
+                    // on a deploy that's about to be blocked moments later anyway.
+                    if (existingSolutionInTarget) break;
+                    if (settings.DryRun)
+                    {
+                        Console.Info(BuildFirstImportDryRunNote(sln.UniqueName, targetEnv.DisplayName!, sln.IncludeManaged));
+                    }
+                    else if (!await AnsiConsole.Console.ConfirmAsync(BuildFirstImportPrompt(sln.UniqueName, targetEnv.DisplayName!, sln.IncludeManaged), false, RuntimeOptions, "first-import", cancellationToken))
+                    {
+                        Console.Info("Deploy cancelled. Re-run with --force first-import to skip this confirmation.");
+                        return (int)ResolveFirstImportDeclinedExitCode();
+                    }
+                    break;
+
+                case DeployStep.Drift:
+                    await SolutionPackService.ValidateDriftAsync(Console, RuntimeOptions.HasForce("drift"), sln.UniqueName, layout!, dataverseSolutionFolder!, "deploy", cancellationToken);
+                    break;
+
+                case DeployStep.Connect:
+                    // Managed import only removes components no longer in the solution when Dataverse runs it as an
+                    // Upgrade (pac's --stage-and-upgrade) — plain import ("Update" semantics) never deletes anything,
+                    // managed or not. Upgrade also requires a prior version already installed, so it's only valid once
+                    // this solution exists in the target — a first-time managed install stays a plain import, same as
+                    // before. When Upgrade doesn't apply (unmanaged, or no prior version), orphan cleanup still runs to
+                    // fill that gap, but forced into report-only mode for managed — OrphanCleanupService's Delete/
+                    // RemoveSolutionComponent calls target components owned by the managed solution's own layer, which
+                    // Dataverse rejects outside its own upgrade/uninstall path, so mutating there only produces failed-
+                    // cleanup noise. The report itself stays valuable: a preview of what Upgrade will remove, or (when
+                    // no prior version) a signal that cleanup still needs a later managed Upgrade deploy to catch up.
+                    useStageAndUpgrade = sln.IncludeManaged && existingSolutionInTarget;
+                    runMode = ResolveRunMode(settings.DryRun, settings.NoDelete, sln.IncludeManaged);
+
+                    // pac's --publish-changes runs PublishAllXmlRequest, not the solution-scoped PublishXmlRequest —
+                    // it republishes every pending customization in the ENTIRE target environment, not just this
+                    // solution's components:
+                    //   - https://learn.microsoft.com/power-platform/alm/performance-recommendations
+                    //     ("doesn't apply only to the selected solution... publishes all pending changes across the
+                    //     entire environment" — same doc says skip it for managed, since it "slows down the deployment")
+                    //   - https://learn.microsoft.com/power-platform/developer/cli/reference/solution#pac-solution-publish
+                    //     (`pac solution publish` itself is documented as "Publishes all customizations")
+                    //   - https://learn.microsoft.com/dotnet/api/microsoft.crm.sdk.messages.publishallxmlrequest
+                    //     (the underlying SDK message — "publish all changes to solution components", no
+                    //     solution-scoping parameter exists on it at all)
+                    // Managed solutions always import already published, so the flag would be pure overhead there —
+                    // never pass it for managed. Unmanaged imports can leave UI-affecting components (forms, views,
+                    // ribbons, sitemaps, web resources) in an unpublished state until something publishes them, so the
+                    // flag is passed there and its environment-wide cost is accepted. That cost is not always trivial:
+                    // ResolveDtapGate gates on version ordering only, never on managed/unmanaged, so an unmanaged deploy
+                    // to a shared Test/UAT target is a supported path — and there the org-wide publish sweeps up every
+                    // other pending customization in that environment, not just this solution's.
+                    // The scoped alternative (not taken): drop --publish-changes and issue a solution-scoped
+                    // PublishXmlRequest over this solution's components through the already-connected IOrganizationService,
+                    // which publishes only what was imported. Costs building the component list from the packed solution;
+                    // revisit if org-wide publish time on shared Test/UAT becomes a real complaint.
+                    publishChanges = !sln.IncludeManaged;
+                    Logger.LogInformation("target={TargetUrl} solution={SolutionName} mode={RunMode} managed={Managed} stageAndUpgrade={StageAndUpgrade} publishChanges={PublishChanges}",
+                        target.Url, sln.UniqueName, runMode, sln.IncludeManaged, useStageAndUpgrade, publishChanges);
+
+                    (service, _) = await ConnectToDataverseAsync(dataverseConnector, target.Url, cancellationToken, resolvedProfile);
+                    break;
+
+                case DeployStep.HoldingCheck:
+                    // A <Solution>_Upgrade holding solution left by an earlier staged upgrade blocks every further upgrade,
+                    // and pac reports it only as a failed import. Checked before pack, backup and solution checker so it
+                    // fails in seconds, under --dry-run too. Only the managed upgrade path can meet one: a holding solution
+                    // is always managed, and unmanaged over managed is already refused in ValidateTargetAsync.
+                    if (!useStageAndUpgrade) break;
+                    var holdingVersion = await new SolutionReader().GetInstalledVersionAsync(service, HoldingSolutionName(sln.UniqueName), cancellationToken);
+                    if (BuildPendingUpgradeMessage(sln.UniqueName, holdingVersion, gateVersion, targetEnv.DisplayName!, target.Url) is { } pendingUpgrade)
+                        throw new FlowlineException(ExitCode.ValidationFailed, pendingUpgrade);
+                    break;
+
+                case DeployStep.Pack:
+                    Logger.LogInformation("Packing: {SolutionName}", sln.UniqueName);
+                    packagePath = SolutionPackService.ResolveZipPath(slnFolder, output: null, sln.UniqueName, gateVersion, sln.IncludeManaged);
+                    await SolutionPackService.PackFromCommitAsync(Console, _capture, Logger, sln.UniqueName, dataverseSolutionFolder!, RootFolder,
+                        packagePath, sln.IncludeManaged, settings.BinariesFromBuild ? buildOutput : null, cancellationToken);
+                    break;
+
+                case DeployStep.CiHandoff:
+                    // Fires regardless of whether the import below succeeds: the zip is already valid and useful
+                    // (manual retry, inspection) once it's resolved, whether freshly packed or given with --path.
+                    SolutionPackService.PublishArtifactForCi(Logger, packagePath, sln.UniqueName, gateVersion);
+                    break;
             }
-            else if (!await AnsiConsole.Console.ConfirmAsync(BuildFirstImportPrompt(sln.UniqueName, targetEnv.DisplayName!, sln.IncludeManaged), false, RuntimeOptions, "first-import", cancellationToken))
-            {
-                Console.Info("Deploy cancelled. Re-run with --force first-import to skip this confirmation.");
-                return (int)ResolveFirstImportDeclinedExitCode();
-            }
         }
 
-        // --path supplies a prebuilt artifact, so the local drift guard has nothing to compare it with; with
-        // build output in the zip, the difference it reports is the point.
-        if (!usingExplicitArtifact && !settings.BinariesFromBuild)
-            await SolutionPackService.ValidateDriftAsync(Console, RuntimeOptions.HasForce("drift"), sln.UniqueName, layout!, dataverseSolutionFolder!, "deploy", cancellationToken);
-
-        // Managed import only removes components no longer in the solution when Dataverse runs it as an
-        // Upgrade (pac's --stage-and-upgrade) — plain import ("Update" semantics) never deletes anything,
-        // managed or not. Upgrade also requires a prior version already installed, so it's only valid once
-        // this solution exists in the target — a first-time managed install stays a plain import, same as
-        // before. When Upgrade doesn't apply (unmanaged, or no prior version), orphan cleanup still runs to
-        // fill that gap, but forced into report-only mode for managed — OrphanCleanupService's Delete/
-        // RemoveSolutionComponent calls target components owned by the managed solution's own layer, which
-        // Dataverse rejects outside its own upgrade/uninstall path, so mutating there only produces failed-
-        // cleanup noise. The report itself stays valuable: a preview of what Upgrade will remove, or (when
-        // no prior version) a signal that cleanup still needs a later managed Upgrade deploy to catch up.
-        var useStageAndUpgrade = sln.IncludeManaged && existingSolutionInTarget;
-        var runMode = ResolveRunMode(settings.DryRun, settings.NoDelete, sln.IncludeManaged);
-
-        // pac's --publish-changes runs PublishAllXmlRequest, not the solution-scoped PublishXmlRequest —
-        // it republishes every pending customization in the ENTIRE target environment, not just this
-        // solution's components:
-        //   - https://learn.microsoft.com/power-platform/alm/performance-recommendations
-        //     ("doesn't apply only to the selected solution... publishes all pending changes across the
-        //     entire environment" — same doc says skip it for managed, since it "slows down the deployment")
-        //   - https://learn.microsoft.com/power-platform/developer/cli/reference/solution#pac-solution-publish
-        //     (`pac solution publish` itself is documented as "Publishes all customizations")
-        //   - https://learn.microsoft.com/dotnet/api/microsoft.crm.sdk.messages.publishallxmlrequest
-        //     (the underlying SDK message — "publish all changes to solution components", no
-        //     solution-scoping parameter exists on it at all)
-        // Managed solutions always import already published, so the flag would be pure overhead there —
-        // never pass it for managed. Unmanaged imports can leave UI-affecting components (forms, views,
-        // ribbons, sitemaps, web resources) in an unpublished state until something publishes them, so the
-        // flag is passed there and its environment-wide cost is accepted. That cost is not always trivial:
-        // ResolveDtapGate gates on version ordering only, never on managed/unmanaged, so an unmanaged deploy
-        // to a shared Test/UAT target is a supported path — and there the org-wide publish sweeps up every
-        // other pending customization in that environment, not just this solution's.
-        // The scoped alternative (not taken): drop --publish-changes and issue a solution-scoped
-        // PublishXmlRequest over this solution's components through the already-connected IOrganizationService,
-        // which publishes only what was imported. Costs building the component list from the packed solution;
-        // revisit if org-wide publish time on shared Test/UAT becomes a real complaint.
-        var publishChanges = !sln.IncludeManaged;
-        Logger.LogInformation("target={TargetUrl} solution={SolutionName} mode={RunMode} managed={Managed} stageAndUpgrade={StageAndUpgrade} publishChanges={PublishChanges}",
-            targetUrl, sln.UniqueName, runMode, sln.IncludeManaged, useStageAndUpgrade, publishChanges);
-
-        var (service, _) = await ConnectToDataverseAsync(dataverseConnector, targetUrl, cancellationToken, resolvedProfile);
-
-        // A <Solution>_Upgrade holding solution left by an earlier staged upgrade blocks every further upgrade,
-        // and pac reports it only as a failed import. Checked before pack, backup and solution checker so it
-        // fails in seconds, under --dry-run too. Only the managed upgrade path can meet one: a holding solution
-        // is always managed, and unmanaged over managed is already refused in ValidateTargetAsync.
-        if (useStageAndUpgrade)
-        {
-            var holdingVersion = await new SolutionReader().GetInstalledVersionAsync(service, HoldingSolutionName(sln.UniqueName), cancellationToken);
-            if (BuildPendingUpgradeMessage(sln.UniqueName, holdingVersion, gateVersion, targetEnv.DisplayName!, targetUrl) is { } pendingUpgrade)
-                throw new FlowlineException(ExitCode.ValidationFailed, pendingUpgrade);
-        }
-
-        string packagePath;
-        if (usingExplicitArtifact)
-        {
-            packagePath = settings.Path!;
-        }
-        else
-        {
-            Logger.LogInformation("Packing: {SolutionName}", sln.UniqueName);
-            packagePath = SolutionPackService.ResolveZipPath(slnFolder, output: null, sln.UniqueName, gateVersion, sln.IncludeManaged);
-            await SolutionPackService.PackFromCommitAsync(Console, _capture, Logger, sln.UniqueName, dataverseSolutionFolder!, RootFolder, // non-null on the packed route
-                packagePath, sln.IncludeManaged, settings.BinariesFromBuild ? buildOutput : null, cancellationToken);
-        }
-
-        // R5: fires regardless of whether the subsequent import succeeds — the packed zip is already
-        // valid and potentially useful (manual retry, inspection) once it's resolved, independent of
-        // origin (fresh pack or --path) or import outcome. Never fires under --dry-run —
-        // this signal hands a packed artifact off to a later pipeline stage for real promotion, and
-        // --dry-run never produces one.
-        if (!settings.DryRun)
-            SolutionPackService.PublishArtifactForCi(Logger, packagePath, sln.UniqueName, gateVersion);
+        var targetUrl = target.Url;
 
         // Always unpack the zip actually being imported — whether freshly packed or supplied via --path — so post-deploy services evaluate real imported content, never an assumed
         // local package source that may not match (e.g. a --path artifact built from a different commit).
