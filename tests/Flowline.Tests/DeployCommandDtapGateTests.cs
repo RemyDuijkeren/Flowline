@@ -114,6 +114,31 @@ public class DeployCommandDtapGateTests
         result.Outcome.Should().Be(DeployCommand.DtapGateOutcome.DevBlock);
     }
 
+    // Dev is refused from config alone, before anything is packed, so drift or a dirty tree can't hide it.
+    [Fact]
+    public void RejectDevTarget_ThrowsValidationFailed_WhenTargetIsDevUrl()
+    {
+        var config = Config(test: "https://test.crm.dynamics.com/", dev: "https://dev.crm.dynamics.com");
+
+        var act = () => DeployCommand.RejectDevTarget(config, "https://DEV.crm.dynamics.com/");
+
+        act.Should().Throw<FlowlineException>()
+           .Where(e => e.ExitCode == ExitCode.ValidationFailed)
+           .Which.Message.Should().Contain("'push'");
+    }
+
+    [Theory]
+    [InlineData("https://test.crm.dynamics.com/")]
+    [InlineData("https://elsewhere.crm.dynamics.com/")]
+    public void RejectDevTarget_Passes_WhenTargetIsNotDevUrl(string targetUrl)
+    {
+        var config = Config(test: "https://test.crm.dynamics.com/", dev: "https://dev.crm.dynamics.com/");
+
+        var act = () => DeployCommand.RejectDevTarget(config, targetUrl);
+
+        act.Should().NotThrow();
+    }
+
     // ── Tier resolution: skip gate ────────────────────────────────────────────
 
     [Fact]

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- `deploy` packs first, with the same checks as `pack`, before it contacts any environment. A dirty tree, drift or pack failure now shows before the environment check, and a deploy refused later leaves its zip in `artifacts/`. A `--path` zip has its solution name and managed flag checked before the environment check too. A single failure keeps its exit code; when a run has several, the first in the new order decides it.
+- `deploy` packs first, with the same checks as `pack`, before it contacts any environment. A `dev` target is still refused first, before any of those checks. A dirty tree, drift or pack failure now shows before the environment check, and a deploy refused later leaves its zip in `artifacts/`. A `--path` zip has its solution name and managed flag checked before the environment check too. A single failure keeps its exit code; when a run has several, the first in the new order decides it.
 - `deploy` prints one line naming the zip it imports and where it came from: the commit it was packed from, `--path`, or standalone. The separate standalone identity note is gone from `deploy`.
 - `deploy` now prints the same note as `pack` when a mapping file sits beside the cdsproj.
 - The DTAP gate reads the version from the zip on every route.

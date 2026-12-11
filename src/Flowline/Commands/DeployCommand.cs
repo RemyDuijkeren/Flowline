@@ -189,6 +189,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             {
                 case DeployStep.ResolveTarget:
                     target = ResolveTarget(settings.Target, Config, standalone);
+                    RejectDevTarget(Config, target.Url);
                     // Standalone has no config: its identity comes from the zip manifest instead.
                     if (!standalone)
                         sln = Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first.");
@@ -236,9 +237,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     break;
 
                 case DeployStep.FirstImport:
-                    // R8: placed after the DTAP gate, not right after ValidateTargetAsync — a `dev` target is already
-                    // rejected by the gate's DevBlock outcome above, so a first-import confirmation would otherwise fire
-                    // on a deploy that's about to be blocked moments later anyway.
+                    // Placed after the DTAP gate, so a deploy the gate blocks never asks for first-import confirmation.
                     if (existingSolutionInTarget) break;
                     if (settings.DryRun)
                     {
@@ -502,10 +501,6 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     {
         var dtapDecision = ResolveDtapGate(Config, targetUrl);
 
-        if (dtapDecision.Outcome == DtapGateOutcome.DevBlock)
-            throw new FlowlineException(ExitCode.ValidationFailed,
-                "Dev is a development environment — use 'push' to push changes there, not 'deploy'.");
-
         if (dtapDecision.Outcome != DtapGateOutcome.Check)
         {
             // Say so when there was no topology to check against at all. The gate resolving to Skip is
@@ -662,18 +657,28 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         !string.IsNullOrEmpty(config.ProdUrl) || !string.IsNullOrEmpty(config.UatUrl) ||
         !string.IsNullOrEmpty(config.TestUrl) || !string.IsNullOrEmpty(config.DevUrl);
 
+    private static string NormalizeUrl(string url) => url.TrimEnd('/').ToLowerInvariant();
+
+    private static bool IsDevUrl(ProjectConfig config, string targetUrl) =>
+        !string.IsNullOrEmpty(config.DevUrl) && NormalizeUrl(config.DevUrl) == NormalizeUrl(targetUrl);
+
+    // Reads config only, so it runs in the offline target step: a dev target fails before any
+    // clean-tree, drift or pack step can fail first and hide the real problem.
+    internal static void RejectDevTarget(ProjectConfig config, string targetUrl)
+    {
+        if (IsDevUrl(config, targetUrl))
+            throw new FlowlineException(ExitCode.ValidationFailed,
+                "Dev is a development environment — use 'push' to push changes there, not 'deploy'.");
+    }
+
     internal static DtapGateDecision ResolveDtapGate(ProjectConfig config, string targetUrl)
     {
-        static string Normalize(string url) => url.TrimEnd('/').ToLowerInvariant();
+        var target = NormalizeUrl(targetUrl);
 
-        var target = Normalize(targetUrl);
-
-        bool isProd = !string.IsNullOrEmpty(config.ProdUrl) && Normalize(config.ProdUrl) == target;
-        bool isUat  = !string.IsNullOrEmpty(config.UatUrl)  && Normalize(config.UatUrl)  == target;
-        bool isTest = !string.IsNullOrEmpty(config.TestUrl) && Normalize(config.TestUrl) == target;
-        bool isDev  = !string.IsNullOrEmpty(config.DevUrl)  && Normalize(config.DevUrl)  == target;
-
-        if (isDev)
+        bool isProd = !string.IsNullOrEmpty(config.ProdUrl) && NormalizeUrl(config.ProdUrl) == target;
+        bool isUat  = !string.IsNullOrEmpty(config.UatUrl)  && NormalizeUrl(config.UatUrl)  == target;
+        bool isTest = !string.IsNullOrEmpty(config.TestUrl) && NormalizeUrl(config.TestUrl) == target;
+        if (IsDevUrl(config, targetUrl))
             return new DtapGateDecision(DtapGateOutcome.DevBlock);
 
         if (!isProd && !isUat && !isTest)
