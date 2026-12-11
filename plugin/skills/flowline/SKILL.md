@@ -69,7 +69,7 @@ routine post-deploy step.
    `Nothing to push — already up to date.`
 4. `flowline pull` after any Maker Portal change; commit the result.
 5. Promote: `flowline deploy test` → `flowline deploy prod`, DTAP-gated. `flowline deploy <env> --dry-run`
-   runs every pre-flight (DTAP gate, git-clean, drift, pack, solution checker, orphan report) plus a
+   runs every pre-flight (git-clean, drift, pack, DTAP gate, solution checker, orphan report) plus a
    labeled backup, then stops before importing; it ends with `Dry run complete`.
    To ship a zip instead of deploying (CI artifact, ISV hand-off), run `flowline pack`: it packs the
    committed solution into `artifacts/<Solution>_<version>_managed|unmanaged.zip` without a target,

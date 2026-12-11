@@ -58,6 +58,8 @@ The guard runs in `ExecuteFlowlineAsync` after the target environment is confirm
 9. Import
 ```
 
+**Update (2026-12-11):** `deploy` now produces its zip first, offline, with the same step `pack` runs (clean tree, drift or build, pack), then reads the zip's manifest. The guard still runs before the DTAP gate and before anything is written to Dataverse; only the pack moved ahead of it.
+
 **Implementation in `src/Flowline/Commands/DeployCommand.cs`:**
 
 ```csharp
@@ -102,7 +104,7 @@ The guard itself also moved: it now lives inside a dedicated `ValidateTargetAsyn
 
 ## When to Apply
 
-- Any command that imports a solution to an environment where a prior version may already exist — wire this check before pack, before any network write to Dataverse.
+- Any command that imports a solution to an environment where a prior version may already exist — wire this check before any network write to Dataverse.
 - Deploy-adjacent commands (future batch deploy, rollback deploy) that accept a `--managed` flag — the check is one call against the cached validator.
 - Commands that write solution state at the environment level — see `ProvisionCommand.FindProblematicSolutions` for the equivalent guard applied to environment copy operations.
 

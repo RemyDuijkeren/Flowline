@@ -109,6 +109,8 @@ if (dtapDecision.Outcome == DtapGateOutcome.Check)
 
 **Update (2026-11-01):** the version rule is now an exact match (`DtapVersionMatches`), not predecessor >= local: a predecessor at a different version, older or newer, blocks. Message: "... in {label} environment is v{x} — v{local} hasn't been verified there. Promote v{local} through {label} first, or use --skip-dtap-check." (`DeployCommand.cs:486-488`). The local version is read once at the start of the packed route (or from the artifact cache or `--path` manifest) and passed to the gate. Role targets are resolved first by `ResolveTarget`/`CheckTargetAsync`, which applies `EnvironmentService`'s environment-type guard (`EnvironmentTarget.CheckType`).
 
+**Update (2026-12-11):** the gate no longer runs before the pack. `deploy` packs first, offline, then reads the version from the zip manifest on every route (packed or `--path`) and passes that to the gate. The local `Solution.xml` read is gone from `deploy`; `pack` still reads it to name the zip.
+
 ### `--skip-dtap-check` flag
 
 Declared on `DeployCommand.Settings`, not `FlowlineSettings` — DTAP gate is deploy-only:

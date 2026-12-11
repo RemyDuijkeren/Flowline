@@ -302,9 +302,11 @@ suspended flow, and a canvas app using a reference.
 - Invalid target name: clean validation error, not an opaque MSAL/AADSTS stack trace.
 - `dev` as a target: rejected ("use 'push' to push changes there, not 'deploy'"), **regardless of `--dry-run`**. Use
   `flowline drift dev` as the DEV-target preview instead.
+- Each route prints one `Zip: ...` line naming its input before the environment check: the commit it
+  packed from, `from --path`, or `standalone`.
 - Dirty git tree: rejects before contacting any environment. Scope of the dirty check is
   `Solution/src/` only, so dirtying `Plugins/` or `Backend/` does not trigger it.
-- **Full `--dry-run` against PROD**: every pre-flight runs (DTAP gate, git-clean, local drift, pack,
+- **Full `--dry-run` against PROD**: every pre-flight runs (git-clean, local drift, pack, DTAP gate,
   solution checker, orphan report) and a labeled backup is taken before stopping short of import.
   Backup label must be `flowline-dryrun-<solution>-<ts>`, distinct from a real deploy's
   `flowline-deploy-<solution>-<ts>`.

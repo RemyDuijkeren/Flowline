@@ -39,7 +39,7 @@ place when it does at least one of these: ties primitives into the clone → pus
 pull → deploy loop, guards against a loss the underlying tool would allow, or keeps
 state in the repo that the tool has nowhere to keep. A one-to-one pass-through of a
 single `pac`, `pacx` or `dotnet` verb fails the test, and the help names that verb
-instead. That is why there is no `pack` or `publish`, and why `deprovision` and
+instead. That is why there is no `publish`, and why `deprovision` and
 `restore` stay open: each would add a guard PAC lacks (CLI surface review G1, G2,
 G4, G5, `docs/reviews/2026-09-08-cli-command-surface-design-review.md`).
 
@@ -48,6 +48,7 @@ Every command, against the tool it overlaps:
 | Command | Overlaps | Passes because |
 |---|---|---|
 | `clone`, `pull`, `deploy`, `drift`, `diff` | `pac solution clone`, `sync`, `export`, `import` | Git state, version bump, change report, pre-deploy backup, DTAP and drift gates, orphan cleanup |
+| `pack` | `pac solution pack` | Packs the commit, not the folder on disk; clean-tree, drift and solution checker gates; versioned zip name. `deploy` runs the same step before it imports |
 | `push` | `pac plugin push`, `pacx plugin push`, `pacx webresources push` | Plugin steps registered from attributes, orphans removed, web resource dependencies linked |
 | `provision` | `pac admin copy` | Refuses to copy over a target whose unmanaged solutions would be lost |
 | `settings` | `pac solution create-settings`, `pacx workflow activate`, `pacx plugin step enable` | One git-tracked file per environment covering values and component state; `toggle` and `set` offer to record each change in that file |

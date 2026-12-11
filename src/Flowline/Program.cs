@@ -533,7 +533,7 @@ namespace Flowline
 
             // Deploy (pack and import solution into environment)
             config.AddCommand<DeployCommand>("deploy")
-                  .WithDescription("Pack the solution from the repo and import it into the target environment (test, uat, prod, or URL). Needs a clean git working tree, or --path to import a pre-built zip from any folder. Packs fresh on every run; use pack and --path to import one build into several environments.")
+                  .WithDescription("Pack the solution from the repo, with the same checks as pack, then import it into the target environment (test, uat, prod, or URL). Needs a clean git working tree, or --path to import a pre-built zip from any folder. Packs fresh on every run, before contacting the target; use pack and --path to import one build into several environments.")
                   .WithExample("deploy", "prod")
                   .WithExample("deploy", "https://contoso-test.crm4.dynamics.com/")
                   .WithExample("deploy", "test", "--binaries-from-build")
