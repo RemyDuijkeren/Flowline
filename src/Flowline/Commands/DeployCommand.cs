@@ -310,6 +310,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     // (manual retry, inspection) once it's resolved, whether freshly packed or given with --path.
                     SolutionPackService.PublishArtifactForCi(Logger, packagePath, sln.UniqueName, gateVersion);
                     break;
+
+                // A step in the list without a case here would silently skip a guard.
+                default:
+                    throw new InvalidOperationException($"No handler for deploy step {step}.");
             }
         }
 
