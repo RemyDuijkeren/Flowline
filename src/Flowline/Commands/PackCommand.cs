@@ -39,8 +39,9 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
         public bool NoBuild { get; set; } = false;
     }
 
-    // "drift" is the one hazard pack gates: a committed binary that differs from the local build output.
-    internal static readonly string[] ValidSpecifiers = ["drift", "all"];
+    // "drift": a committed binary that differs from the local build output.
+    // "dirty": uncommitted changes in the pack inputs, packed as they are on disk.
+    internal static readonly string[] ValidSpecifiers = ["drift", "dirty", "all"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
@@ -51,7 +52,7 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
         SolutionPackService.ValidateBuildFlags(usingExplicitArtifact: false, settings.BinariesFromBuild, settings.NoBuild);
 
         var (zipPath, version, _) = await SolutionPackService.ProduceZipAsync(Console, _capture, Logger, layout, sln, RootFolder, settings.Output,
-            settings.BinariesFromBuild, settings.NoBuild, RuntimeOptions.HasForce("drift"), "pack", cancellationToken);
+            settings.BinariesFromBuild, settings.NoBuild, RuntimeOptions.HasForce("drift"), RuntimeOptions.HasForce("dirty"), "pack", cancellationToken);
         Console.Ok($"Packed [bold]{sln.UniqueName}[/] {version} ({(sln.IncludeManaged ? "managed" : "unmanaged")})");
 
         if (settings.SkipSolutionCheck)

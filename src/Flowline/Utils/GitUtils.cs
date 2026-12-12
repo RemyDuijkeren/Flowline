@@ -192,13 +192,16 @@ public static class GitUtils
 
     // `-z` keeps names with spaces or non-ASCII unquoted. Non-zero exit throws (default validation),
     // like GetUncommittedChangesInPathAsync.
-    public static async Task<IReadOnlyList<string>> GetTrackedFilesAsync(string path, string workingDirectory, SubprocessCapture? capture = null, CancellationToken cancellationToken = default)
+    // includeUntracked adds new files git doesn't ignore: the set `git add -A` would commit.
+    public static async Task<IReadOnlyList<string>> GetTrackedFilesAsync(string path, string workingDirectory, SubprocessCapture? capture = null, CancellationToken cancellationToken = default, bool includeUntracked = false)
     {
         var (cmd, pathArgs) = BuildGitPathCommand([path], workingDirectory);
 
         var finalCmd = cmd.WithArguments(args =>
         {
-            args.Add("ls-files").Add("-z").Add("--");
+            args.Add("ls-files").Add("-z");
+            if (includeUntracked) args.Add("--cached").Add("--others").Add("--exclude-standard");
+            args.Add("--");
             foreach (var pathArg in pathArgs) args.Add(pathArg);
         });
         var result = await (capture?.Apply(finalCmd) ?? finalCmd)

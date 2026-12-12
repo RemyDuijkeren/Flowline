@@ -217,7 +217,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     var layout = await SolutionFileLayout.LoadAsync(slnFolder, cancellationToken);
                     dataverseSolutionFolder = layout.DataverseSolutionFolder;
                     (packagePath, _, currentCommitSha) = await SolutionPackService.ProduceZipAsync(Console, _capture, Logger, layout, sln, RootFolder, output: null,
-                        settings.BinariesFromBuild, settings.NoBuild, RuntimeOptions.HasForce("drift"), "deploy", cancellationToken);
+                        settings.BinariesFromBuild, settings.NoBuild, RuntimeOptions.HasForce("drift"), forceDirty: false, "deploy", cancellationToken);
                     break;
 
                 case DeployStep.RouteLine:

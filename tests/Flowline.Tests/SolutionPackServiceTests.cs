@@ -50,20 +50,26 @@ public class SolutionPackServiceTests
 
 public class SolutionPackServiceGuardMessageTests
 {
-    [Theory]
-    [InlineData("pack")]
-    [InlineData("deploy")]
-    public void BuildDirtyTreeMessage_NamesTheCommand(string command)
+    [Fact]
+    public void BuildDirtyTreeMessage_ForDeploy_SaysCommitOrStash()
     {
-        SolutionPackService.BuildDirtyTreeMessage(["Solution/src/Other/Solution.xml"], command)
-            .Should().Be($"Uncommitted changes in Solution/src/Other/Solution.xml — commit or stash first, then {command}.");
+        SolutionPackService.BuildDirtyTreeMessage(["Solution/src/Other/Solution.xml"], "deploy")
+            .Should().Be("Uncommitted changes in Solution/src/Other/Solution.xml — commit or stash first, then deploy.");
+    }
+
+    // Only pack offers the override: a deploy must ship a commit.
+    [Fact]
+    public void BuildDirtyTreeMessage_ForPack_AlsoNamesForceDirty()
+    {
+        SolutionPackService.BuildDirtyTreeMessage(["Solution/src/Other/Solution.xml"], "pack")
+            .Should().Be("Uncommitted changes in Solution/src/Other/Solution.xml — commit or stash first, then pack. To check that uncommitted work packs, re-run with --force dirty.");
     }
 
     [Fact]
     public void BuildDirtyTreeMessage_ShowsThreePathsAndACount_WhenMoreChanged()
     {
         SolutionPackService.BuildDirtyTreeMessage(["a", "b", "c", "d", "e"], "pack")
-            .Should().Be("Uncommitted changes in a, b, c (+2 more) — commit or stash first, then pack.");
+            .Should().StartWith("Uncommitted changes in a, b, c (+2 more) — commit or stash first, then pack.");
     }
 
     [Fact]

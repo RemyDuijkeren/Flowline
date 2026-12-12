@@ -69,7 +69,8 @@ internal static class SolutionPackService
     /// ships. The clean-tree check has already run, so the tracked files on disk equal HEAD in the checked-out
     /// form pac reads today (line endings, filters and LFS behave as they always have). The caller deletes it.
     /// </summary>
-    internal static async Task<string> StageTrackedSolutionAsync(string dataverseSolutionFolder, string rootFolder, SubprocessCapture capture, CancellationToken ct)
+    internal static async Task<string> StageTrackedSolutionAsync(string dataverseSolutionFolder, string rootFolder, SubprocessCapture capture, CancellationToken ct,
+        bool includeUncommitted = false)
     {
         var src = Path.Combine(dataverseSolutionFolder, "src");
         var staged = Directory.CreateTempSubdirectory("flowline-pack-").FullName;
@@ -78,9 +79,11 @@ internal static class SolutionPackService
             // Copied in git's index order, the order a fresh checkout writes them: pac lists components in the
             // order it finds folders, so this matches a fresh clone of this commit (same files and contents; byte
             // order inside customizations.xml can still follow how a filesystem lists folders).
-            foreach (var tracked in await GitUtils.GetTrackedFilesAsync(src, rootFolder, capture, ct))
+            foreach (var tracked in await GitUtils.GetTrackedFilesAsync(src, rootFolder, capture, ct, includeUntracked: includeUncommitted))
             {
                 var file = Path.GetFullPath(Path.Combine(rootFolder, tracked));
+                // A tracked file deleted on disk is still in the index; with uncommitted work packed it is gone.
+                if (includeUncommitted && !File.Exists(file)) continue;
                 var target = Path.Combine(staged, Path.GetRelativePath(src, file));
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 File.Copy(file, target);
@@ -203,9 +206,10 @@ internal static class SolutionPackService
     /// every slot has a committed binary), pack, and delete the staged folder.
     /// </summary>
     internal static async Task PackFromCommitAsync(IAnsiConsole console, SubprocessCapture capture, ILogger logger, string uniqueName,
-        string dataverseSolutionFolder, string rootFolder, string zipPath, bool managed, IReadOnlyList<SlotCopy>? buildOutput, CancellationToken ct)
+        string dataverseSolutionFolder, string rootFolder, string zipPath, bool managed, IReadOnlyList<SlotCopy>? buildOutput, CancellationToken ct,
+        bool includeUncommitted = false)
     {
-        var staged = await StageTrackedSolutionAsync(dataverseSolutionFolder, rootFolder, capture, ct);
+        var staged = await StageTrackedSolutionAsync(dataverseSolutionFolder, rootFolder, capture, ct, includeUncommitted);
         try
         {
             if (buildOutput is null)
@@ -230,13 +234,13 @@ internal static class SolutionPackService
     /// </summary>
     internal static async Task<PackedZip> ProduceZipAsync(IAnsiConsole console, SubprocessCapture capture, ILogger logger,
         SolutionFileLayout layout, ProjectSolution sln, string rootFolder, string? output,
-        bool binariesFromBuild, bool noBuild, bool forceDrift, string command, CancellationToken ct)
+        bool binariesFromBuild, bool noBuild, bool forceDrift, bool forceDirty, string command, CancellationToken ct)
     {
         var dataverseSolutionFolder = layout.DataverseSolutionFolder;
         IReadOnlyList<string> inputPaths = binariesFromBuild
             ? [GitUtils.FindRepositoryRoot(rootFolder) ?? rootFolder]
             : GetPackInputPaths(layout, dataverseSolutionFolder);
-        await ValidateGitCleanAsync(inputPaths, rootFolder, capture, command, ct);
+        var dirty = await ValidateGitCleanAsync(console, inputPaths, rootFolder, capture, command, forceDirty, ct);
 
         if (FindMappingFile(dataverseSolutionFolder) is { } mappingFile)
             console.Info(BuildMappingFileNote(mappingFile, command));
@@ -250,12 +254,13 @@ internal static class SolutionPackService
             await ValidateDriftAsync(console, forceDrift, sln.UniqueName, layout, dataverseSolutionFolder, command, ct);
 
         var version = DeployCommand.ReadLocalSolutionVersion(dataverseSolutionFolder);
-        var commitSha = await GitUtils.GetLastCommitShaForPathAsync(inputPaths, rootFolder, capture, ct);
+        // A zip with uncommitted work in it matches no commit, so it names none.
+        var commitSha = dirty ? null : await GitUtils.GetLastCommitShaForPathAsync(inputPaths, rootFolder, capture, ct);
         var zipPath = ResolveZipPath(rootFolder, output, sln.UniqueName, version, sln.IncludeManaged);
 
         logger.LogInformation("Packing: {SolutionName}", sln.UniqueName);
         await PackFromCommitAsync(console, capture, logger, sln.UniqueName, dataverseSolutionFolder, rootFolder,
-            zipPath, sln.IncludeManaged, buildOutput, ct);
+            zipPath, sln.IncludeManaged, buildOutput, ct, includeUncommitted: dirty);
         return new PackedZip(zipPath, version, commitSha);
     }
 
@@ -305,18 +310,25 @@ internal static class SolutionPackService
         ..layout.WebResourcesProjectPath is { } wr ? new[] { wr } : Array.Empty<string>()
     ];
 
-    internal static async Task ValidateGitCleanAsync(IReadOnlyList<string> inputPaths, string rootFolder, SubprocessCapture capture, string command, CancellationToken ct)
+    // Returns whether the pack inputs hold uncommitted changes; only a forced run gets past them.
+    internal static async Task<bool> ValidateGitCleanAsync(IAnsiConsole console, IReadOnlyList<string> inputPaths, string rootFolder,
+        SubprocessCapture capture, string command, bool forceDirty, CancellationToken ct)
     {
         var changes = await GitUtils.GetUncommittedChangesInPathAsync(inputPaths, rootFolder, capture, ct);
-        if (changes.Count == 0) return;
+        if (changes.Count == 0) return false;
 
-        throw new FlowlineException(ExitCode.DirtyWorkingDirectory, BuildDirtyTreeMessage(changes, command));
+        if (!forceDirty)
+            throw new FlowlineException(ExitCode.DirtyWorkingDirectory, BuildDirtyTreeMessage(changes, command));
+
+        console.Warning(Markup.Escape($"Packing uncommitted changes in {Shown(changes)}. This zip matches no commit."));
+        return true;
     }
 
     // Names the files rather than the folders it looked in — the scope is discovered, so restating it would
     // mean restating a list the user can't predict from the message.
     internal static string BuildDirtyTreeMessage(IReadOnlyList<string> changes, string command) =>
-        $"Uncommitted changes in {Shown(changes)} — commit or stash first, then {command}.";
+        $"Uncommitted changes in {Shown(changes)} — commit or stash first, then {command}." +
+        (command == "pack" ? " To check that uncommitted work packs, re-run with --force dirty." : "");
 
     /// <summary>
     /// Fails when the local build output differs from the binaries committed in the solution, so neither command

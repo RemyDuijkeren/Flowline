@@ -110,12 +110,59 @@ public class SolutionPackServiceStagingTests : IDisposable
 
         var act = () => SolutionPackService.ProduceZipAsync(console, new SubprocessCapture(console), NullLogger.Instance, layout,
             new ProjectSolution { UniqueName = "Contoso" }, _root, output: null,
-            binariesFromBuild: true, noBuild: false, forceDrift: false, "deploy", CancellationToken.None);
+            binariesFromBuild: true, noBuild: false, forceDrift: false, forceDirty: false, "deploy", CancellationToken.None);
 
         var thrown = await act.Should().ThrowAsync<FlowlineException>();
         thrown.Which.ExitCode.Should().Be(ExitCode.DirtyWorkingDirectory);
         thrown.Which.Message.Should().EndWith("then deploy.");
         Directory.Exists(Path.Combine(_root, "artifacts")).Should().BeFalse();
+    }
+
+    // --force dirty packs what `git add -A` would commit: edits and new files, without deleted or ignored ones.
+    [Fact]
+    public async Task StageSolution_WithUncommitted_TakesEditsAndNewFiles_SkipsDeletedAndIgnored()
+    {
+        Write("Solution/src/Other/Customizations.xml", "<old />");
+        Write("Solution/src/Entities/gone.xml", "<gone />");
+        Write(".gitignore", "*.pdb\n");
+        Commit();
+        Write("Solution/src/Other/Customizations.xml", "<edited />");
+        Write("Solution/src/Entities/new.xml", "<new />");
+        Write("Solution/src/Entities/stray.pdb", "ignored");
+        File.Delete(Path.Combine(_root, "Solution/src/Entities/gone.xml"));
+
+        var staged = await SolutionPackService.StageTrackedSolutionAsync(SolutionFolder, _root, new SubprocessCapture(new TestConsole()), CancellationToken.None, includeUncommitted: true);
+        _staged.Add(staged);
+
+        File.ReadAllText(Path.Combine(staged, "Other/Customizations.xml")).Should().Be("<edited />");
+        File.Exists(Path.Combine(staged, "Entities/new.xml")).Should().BeTrue();
+        File.Exists(Path.Combine(staged, "Entities/gone.xml")).Should().BeFalse();
+        File.Exists(Path.Combine(staged, "Entities/stray.pdb")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ValidateGitClean_ForcedDirty_WarnsNamingTheFiles_AndReportsDirty()
+    {
+        Commit();
+        Write("Solution/src/Other/Solution.xml", "<ImportExportXml><Changed /></ImportExportXml>");
+        var console = new TestConsole();
+
+        var dirty = await SolutionPackService.ValidateGitCleanAsync(console, [SolutionFolder], _root, new SubprocessCapture(console), "pack", forceDirty: true, CancellationToken.None);
+
+        dirty.Should().BeTrue();
+        console.Output.Should().Contain("Solution.xml").And.Contain("matches no commit");
+    }
+
+    [Fact]
+    public async Task ValidateGitClean_CleanTree_ReportsClean_EvenWhenForced()
+    {
+        Commit();
+        var console = new TestConsole();
+
+        var dirty = await SolutionPackService.ValidateGitCleanAsync(console, [SolutionFolder], _root, new SubprocessCapture(console), "pack", forceDirty: true, CancellationToken.None);
+
+        dirty.Should().BeFalse();
+        console.Output.Should().BeEmpty();
     }
 
     async Task<string> Stage()

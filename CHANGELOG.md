@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `pack --force dirty` packs uncommitted changes in the pack inputs, so you can check that work packs before you commit it. It packs what `git add -A` would commit, warns with the changed files, and the zip matches no commit. `--force all` includes it. `deploy` still needs a clean tree.
+
 ### Changed
 
 - `deploy` packs first, with the same checks as `pack`, before it contacts any environment. A `dev` target is still refused first, before any of those checks. A dirty tree, drift or pack failure now shows before the environment check, and a deploy refused later leaves its zip in `artifacts/`. A `--path` zip has its solution name and managed flag checked before the environment check too. A single failure keeps its exit code; when a run has several, the first in the new order decides it.

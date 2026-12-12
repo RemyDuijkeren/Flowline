@@ -21,9 +21,9 @@ public class PackCommandTests : IDisposable
     }
 
     [Fact]
-    public void ValidSpecifiers_AreDriftAndAllOnly()
+    public void ValidSpecifiers_AreDriftDirtyAndAllOnly()
     {
-        PackCommand.ValidSpecifiers.Should().BeEquivalentTo("drift", "all");
+        PackCommand.ValidSpecifiers.Should().BeEquivalentTo("drift", "dirty", "all");
     }
 
     [Theory]
