@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Flowline.Commands;
+using Flowline.Core.Config;
 using Flowline.Services;
 using Flowline.Settings;
 
@@ -24,6 +25,31 @@ public class PackCommandTests : IDisposable
     public void ValidSpecifiers_AreDriftDirtyAndAllOnly()
     {
         PackCommand.ValidSpecifiers.Should().BeEquivalentTo("drift", "dirty", "all");
+    }
+
+    // --unmanaged is this run only: the saved setting must not change.
+    [Fact]
+    public void PackSolution_Unmanaged_OnManagedProject_PacksUnmanaged_WithoutTouchingConfig()
+    {
+        var configured = new ProjectSolution { UniqueName = "Contoso", IncludeManaged = true, PluginPackageMode = PluginPackageMode.Dll };
+
+        var packed = PackCommand.PackSolution(configured, unmanaged: true);
+
+        packed.IncludeManaged.Should().BeFalse();
+        packed.UniqueName.Should().Be("Contoso");
+        packed.PluginPackageMode.Should().Be(PluginPackageMode.Dll);
+        configured.IncludeManaged.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void PackSolution_PacksAsConfigured_OtherwiseOrForUnmanagedProject(bool includeManaged, bool unmanaged)
+    {
+        var configured = new ProjectSolution { UniqueName = "Contoso", IncludeManaged = includeManaged };
+
+        PackCommand.PackSolution(configured, unmanaged).IncludeManaged.Should().Be(includeManaged && !unmanaged);
     }
 
     [Theory]

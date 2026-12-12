@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Flowline.Core;
+using Flowline.Core.Config;
 using Flowline.Core.Console;
 using Flowline.Core.Solutions;
 using Flowline.Services;
@@ -33,6 +34,11 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
         [DefaultValue(false)]
         public bool BinariesFromBuild { get; set; } = false;
 
+        [CommandOption("--unmanaged")]
+        [Description("This run only: pack the unmanaged zip from a managed project. Not saved to .flowline")]
+        [DefaultValue(false)]
+        public bool Unmanaged { get; set; } = false;
+
         [CommandOption("--no-build")]
         [Description("With --binaries-from-build: skip 'dotnet build' and use the existing Release output")]
         [DefaultValue(false)]
@@ -46,7 +52,8 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        var sln = Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first.");
+        var sln = PackSolution(Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first."),
+            settings.Unmanaged);
         var layout = await SolutionFileLayout.LoadAsync(RootFolder, cancellationToken);
 
         SolutionPackService.ValidateBuildFlags(usingExplicitArtifact: false, settings.BinariesFromBuild, settings.NoBuild);
@@ -65,6 +72,13 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
         Console.Done($"Packed to {ConsolePath.FormatRelativePath(zipPath, RootFolder)}. Hand it over, or import it with 'deploy <env> --path'.");
         return 0;
     }
+
+    // A managed project's source holds both types, so it can pack either; an unmanaged-only one already packs
+    // unmanaged. A copy, so the saved setting stays as it is.
+    internal static ProjectSolution PackSolution(ProjectSolution configured, bool unmanaged) =>
+        unmanaged && configured.IncludeManaged
+            ? new ProjectSolution { UniqueName = configured.UniqueName, IncludeManaged = false, PluginPackageMode = configured.PluginPackageMode, Generate = configured.Generate }
+            : configured;
 
     async Task RunSolutionCheckAsync(string zipPath, CancellationToken ct)
     {

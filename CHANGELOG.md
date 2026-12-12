@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `pack --unmanaged` packs the unmanaged zip from a managed project for one run, without changing the managed setting in `.flowline`.
 - `pack --force dirty` packs uncommitted changes in the pack inputs, so you can check that work packs before you commit it. It packs what `git add -A` would commit, warns with the changed files, and the zip matches no commit. `--force all` includes it. `deploy` still needs a clean tree.
 
 ### Changed

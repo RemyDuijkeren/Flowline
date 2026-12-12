@@ -529,7 +529,8 @@ namespace Flowline
                   .WithDescription("Pack the committed solution into a versioned zip, without a target environment. Run it in CI or before a hand-off. Runs the solution checker, needs a clean git working tree (--force dirty to check uncommitted work packs), and writes to artifacts/ unless --output says otherwise. Import the zip later with 'deploy <env> --path'.")
                   .WithExample("pack")
                   .WithExample("pack", "--output", "./drop")
-                  .WithExample("pack", "--skip-solution-check");
+                  .WithExample("pack", "--skip-solution-check")
+                  .WithExample("pack", "--unmanaged");
 
             // Deploy (pack and import solution into environment)
             config.AddCommand<DeployCommand>("deploy")
