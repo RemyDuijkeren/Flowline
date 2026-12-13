@@ -173,6 +173,29 @@ public class ConfigurePullServiceTests
         written.Should().NotContain("https://live.invalid");
     }
 
+    // A reference is a declared value like any other. Replacing it with the live value would commit the
+    // secret it exists to keep out of the file.
+    [Fact]
+    public async Task Build_ReferencesInTheFile_AreKeptAsWritten()
+    {
+        var existing = Doc("""
+            {
+              "EnvironmentVariables": [ { "SchemaName": "cr123_ApiUrl", "Value": "https://${API_HOST}/v2" } ],
+              "ConnectionReferences": [ { "LogicalName": "cr123_dataverse", "ConnectionId": "${CONN_DV}" } ]
+            }
+            """);
+
+        var result = await new ConfigurePullService().BuildAsync(
+            Service("https://live.invalid"), Doc(PacSkeleton), existing,
+            new SolutionInventory([Variable("cr123_ApiUrl"), Reference("cr123_dataverse", "live-conn")]),
+            CancellationToken.None);
+
+        var written = SettingsFileReader.Write(result.Document);
+
+        written.Should().Contain("https://${API_HOST}/v2").And.Contain("${CONN_DV}");
+        written.Should().NotContain("live.invalid").And.NotContain("live-conn");
+    }
+
     // AE5a/R12b: a solution that gained a variable gets a new entry, and the values already in the file are
     // left alone.
     [Fact]
