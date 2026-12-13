@@ -88,7 +88,8 @@ routine post-deploy step.
 
    Keep secrets out of the committed file: write `${NAME}` as a `Value` or `ConnectionId` and `settings apply`
    reads environment variable `NAME`. Set every referenced variable before an unattended run; an unset one
-   exits 15 before anything is applied, and the error names each one.
+   exits 15 before anything is applied, and the error names each one. A variable of type Secret is still
+   skipped whatever the file holds; it is set in the maker portal.
 
    To change a single component without the file, use `flowline settings toggle <env> <name> --on|--off`
    or `flowline settings set <env> <name> --value <v>`. The environment comes first: a first argument
