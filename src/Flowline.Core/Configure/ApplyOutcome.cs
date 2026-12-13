@@ -93,7 +93,9 @@ public sealed record ApplyOutcome(
     /// their own lines elsewhere; R10a's opacity covers values, never names or counts.
     /// </remarks>
     public string SummaryLine() =>
-        $"{Applied} applied, {Unchanged} unchanged, {Skipped} skipped, {Failed} failed, {Undeclared.Count} undeclared";
+        $"{Applied} applied, {Unchanged} unchanged, {Skipped} skipped, {Failed + (Ownership?.Failed ?? 0)} failed, {Undeclared.Count} undeclared"
+        // Only when there was something to reassign, so a run without an owner reads exactly as before.
+        + (Ownership is { Reassignments.Count: > 0 } ? $", {Ownership.Reassigned} reassigned" : "");
 
     // "undeclared" counts what an operator would act on, not everything the file omits -- see
     // ConfigureApplyService.Undeclared. A file is a partial declaration, so most of a solution being

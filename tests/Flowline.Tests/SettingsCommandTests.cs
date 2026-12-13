@@ -682,4 +682,58 @@ public class SettingsCommandTests : IDisposable
     {
         SettingsSupport.BuildTypeValueHint(invocation.Split('|')).Should().BeNull();
     }
+
+    // ── ProcessOwner output ──────────────────────────────────────────────────
+
+    static OwnerPrincipal Principal(string name, bool disabled = false, bool team = false, bool app = false) =>
+        new(Guid.NewGuid(), name, disabled, app, team);
+
+    [Fact]
+    public void BuildReassignedLine_NamesTheProcessAndBothOwners()
+    {
+        SettingsSupport.BuildReassignedLine("order_processing", "Alice", "Service Flows", dryRun: false)
+            .Should().Contain("order_processing").And.Contain("Alice").And.Contain("Service Flows")
+            .And.NotStartWith("Would");
+        SettingsSupport.BuildReassignedLine("order_processing", "Alice", "Service Flows", dryRun: true)
+            .Should().StartWith("Would reassign");
+    }
+
+    [Fact]
+    public void BuildReassignedLine_EscapesMarkupInNames()
+    {
+        SettingsSupport.BuildReassignedLine("[flow]", "A[1]", "B", dryRun: false).Should().Contain("[[flow]]").And.Contain("A[[1]]");
+    }
+
+    [Theory]
+    [InlineData("gone@contoso.com", "No user 'gone@contoso.com'")]
+    [InlineData("5f0c3e1a-2b4d-4e6f-8a9b-0c1d2e3f4a5b", "No application user with application ID '5f0c3e1a-2b4d-4e6f-8a9b-0c1d2e3f4a5b'")]
+    public void BuildOwnerNotFoundLine_NamesTheOwnerAndTheFix(string value, string expected)
+    {
+        var line = SettingsSupport.BuildOwnerNotFoundLine(ProcessOwner.TryParse(value)!);
+
+        line.Should().Contain(expected).And.Contain("no flow or workflow was reassigned").And.Contain("re-run");
+    }
+
+    [Fact]
+    public void BuildOwnerHint_TwoOwners_NamesBothAndThePlaceToFixIt()
+    {
+        var hint = SettingsSupport.BuildOwnerHint([Principal("Alice"), Principal("Bob", disabled: true), Principal("Makers", team: true)], ownerDeclared: false);
+
+        hint.Should().Contain("3 owners").And.Contain("Alice").And.Contain("Bob (disabled)").And.Contain("Makers (team)")
+            .And.Contain("ProcessOwner");
+    }
+
+    [Fact]
+    public void BuildOwnerHint_OwnerAlreadyDeclared_PointsAtApplyInstead()
+    {
+        SettingsSupport.BuildOwnerHint([Principal("Leaver", disabled: true)], ownerDeclared: true)
+            .Should().Contain("Leaver (disabled)").And.Contain("flowline settings apply");
+    }
+
+    [Fact]
+    public void BuildApplicationOwnerLicensingLine_NamesTheThreeWays()
+    {
+        SettingsSupport.BuildApplicationOwnerLicensingLine("# Flowline CI")
+            .Should().Contain("Process license").And.Contain("flow group").And.Contain("licensee");
+    }
 }

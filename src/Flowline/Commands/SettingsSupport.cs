@@ -341,6 +341,48 @@ public static class SettingsSupport
         _ => "shared fallback",
     };
 
+    /// <summary>One process given the declared owner, or that a dry run would give it.</summary>
+    public static string BuildReassignedLine(string name, string from, string to, bool dryRun) =>
+        dryRun
+            ? $"Would reassign [bold]{Markup.Escape(name)}[/] from {Markup.Escape(from)} to {Markup.Escape(to)}"
+            : $"[bold]{Markup.Escape(name)}[/] reassigned from {Markup.Escape(from)} to {Markup.Escape(to)}";
+
+    /// <summary>Says the declared owner isn't in the target, so nothing was reassigned.</summary>
+    public static string BuildOwnerNotFoundLine(ProcessOwner owner) =>
+        (owner.Kind == ProcessOwnerKind.User
+            ? $"No user '{Markup.Escape(owner.Value)}' in this environment, so no flow or workflow was reassigned. " +
+              "Add them to the environment or fix 'ProcessOwner', then re-run."
+            : $"No application user with application ID '{Markup.Escape(owner.Value)}' in this environment, so no flow or " +
+              "workflow was reassigned. Add it as an application user or fix 'ProcessOwner', then re-run.");
+
+    /// <summary>Says the declared owner is disabled, so nothing was reassigned.</summary>
+    public static string BuildOwnerDisabledLine(string name) =>
+        $"{Markup.Escape(name)} is disabled, so no flow or workflow was reassigned: a disabled owner's flows stop. " +
+        "Enable them or pick another 'ProcessOwner', then re-run.";
+
+    /// <summary>Points at mixed or disabled owners, and at the setting that fixes them.</summary>
+    /// <param name="owners">Never empty: the caller prints this only when there is something to name.</param>
+    /// <param name="ownerDeclared">
+    /// Whether the file already declares an owner. If it does, the fix is to apply it, not to set it.
+    /// </param>
+    public static string BuildOwnerHint(IReadOnlyList<OwnerPrincipal> owners, bool ownerDeclared)
+    {
+        var who = string.Join(", ", owners.Select(o =>
+            Markup.Escape(o.Name) + (o.IsDisabled ? " (disabled)" : o.IsTeam ? " (team)" : "")));
+        var fix = ownerDeclared
+            ? "Run 'flowline settings apply' to give them the owner in 'ProcessOwner'."
+            : "Set 'ProcessOwner' in the settings file to give them one owner who won't leave.";
+
+        return owners.Count == 1
+            ? $"Cloud flows and classic workflows here are owned by {who}, so they stop running. {fix}"
+            : $"Cloud flows and classic workflows here have {owners.Count} owners: {who}. {fix}";
+    }
+
+    /// <summary>The one licensing rule that bites when an application user owns flows.</summary>
+    public static string BuildApplicationOwnerLicensingLine(string name) =>
+        $"{Markup.Escape(name)} is an application user. Flows it owns that use premium connectors need a Process " +
+        "license, a flow group, or a licensed co-owner set as the flow's licensee.";
+
     /// <summary>What a dry run says it would do to a component.</summary>
     /// <remarks>
     /// Shared with the single-component path. The two report methods keep separate outcome types by

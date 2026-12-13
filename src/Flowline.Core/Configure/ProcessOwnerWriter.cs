@@ -90,10 +90,7 @@ public static class ProcessOwnerWriter
             return new ProcessOwnerWriteResult(null, inventory);
 
         var owners = await ProcessOwnership.ReadOwnersAsync(service, inventory, ct).ConfigureAwait(false);
-        OwnerPrincipal CurrentOwner(InventoryComponent c) => c.Owner is { } r && owners.TryGetValue(r.Id, out var known)
-            ? known
-            : new OwnerPrincipal(c.Owner?.Id ?? Guid.Empty, c.Owner?.Name ?? c.Owner?.Id.ToString() ?? "no owner",
-                IsDisabled: false, IsApplicationUser: false, IsTeam: c.Owner?.LogicalName == "team");
+        OwnerPrincipal CurrentOwner(InventoryComponent c) => ProcessOwnership.OwnerOf(c, owners);
 
         var declared = document.ProcessOwner;
         var resolved = declared is null ? null : await ProcessOwnership.ResolveAsync(service, declared, ct).ConfigureAwait(false);

@@ -62,6 +62,17 @@ public static class ProcessOwnership
         return owners;
     }
 
+    /// <summary>A process's current owner as read by <see cref="ReadOwnersAsync"/>, or as much as its reference says.</summary>
+    /// <remarks>
+    /// The fallback covers an owner the batch read did not return, so a hint still counts it rather than
+    /// quietly treating the process as unowned.
+    /// </remarks>
+    public static OwnerPrincipal OwnerOf(InventoryComponent process, IReadOnlyDictionary<Guid, OwnerPrincipal> owners) =>
+        process.Owner is { } owner && owners.TryGetValue(owner.Id, out var known)
+            ? known
+            : new OwnerPrincipal(process.Owner?.Id ?? Guid.Empty, process.Owner?.Name ?? process.Owner?.Id.ToString() ?? "no owner",
+                IsDisabled: false, IsApplicationUser: false, IsTeam: process.Owner?.LogicalName == "team");
+
     /// <summary>
     /// The owners to name in the hint, or none when one enabled owner holds every process.
     /// </summary>

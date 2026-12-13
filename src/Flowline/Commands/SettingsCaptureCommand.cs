@@ -368,6 +368,14 @@ public class SettingsCaptureCommand(
                 Console.Warning($"{Markup.Escape(placeholder)} is a secret Flowline won't read — " +
                                 $"'{ConfigurePullService.SecretPlaceholder}' was written, fill it in by hand.");
 
+            // Capture never writes an owner, so this is how a team finds out the setting exists: at the
+            // moment the environment shows why it matters.
+            var owners = await ProcessOwnership.ReadOwnersAsync(service, inventory, ct);
+            var hintOwners = ProcessOwnership.HintOwners(
+                inventory.OfKinds(ProcessOwnership.Kinds).Select(c => ProcessOwnership.OwnerOf(c, owners)));
+            if (hintOwners.Count > 0)
+                Console.Warning(SettingsSupport.BuildOwnerHint(hintOwners, ownerDeclared: result.Document.ProcessOwner is not null));
+
             if (mode.IsReportOnly())
             {
                 Console.Done(SettingsSupport.BuildPullDryRunMessage(plainDisplay));

@@ -81,6 +81,30 @@ public class SettingsApplyCommand(
     /// Values never appear; names and states always do. A run whose only signal is an exit code leaves an
     /// operator, or an agent, nothing to act on.
     /// </remarks>
+    void ReportOwnership(OwnershipOutcome ownership, RunMode mode)
+    {
+        if (ownership.Problem == OwnerProblem.NotFound)
+            Console.Error(SettingsSupport.BuildOwnerNotFoundLine(ownership.Declared!));
+        else if (ownership.Problem == OwnerProblem.Disabled)
+            Console.Error(SettingsSupport.BuildOwnerDisabledLine(ownership.Owner!.Name));
+
+        foreach (var reassignment in ownership.Reassignments)
+        {
+            if (reassignment.Outcome == ComponentOutcomeKind.Failed)
+                Console.Error(Markup.Escape(reassignment.Detail ?? SettingsSupport.BuildFailedLine(reassignment.Name)));
+            else if (mode.IsReportOnly())
+                Console.Info(SettingsSupport.BuildReassignedLine(reassignment.Name, reassignment.FromOwner, ownership.Owner?.Name ?? "", dryRun: true));
+            else
+                Console.Ok(SettingsSupport.BuildReassignedLine(reassignment.Name, reassignment.FromOwner, ownership.Owner?.Name ?? "", dryRun: false));
+        }
+
+        if (ownership is { Problem: OwnerProblem.None, Owner.IsApplicationUser: true })
+            Console.Info(SettingsSupport.BuildApplicationOwnerLicensingLine(ownership.Owner.Name));
+
+        if (ownership.HintOwners.Count > 0)
+            Console.Warning(SettingsSupport.BuildOwnerHint(ownership.HintOwners, ownerDeclared: ownership.Declared is not null));
+    }
+
     void Report(ApplyOutcome outcome, RunMode mode, string environment)
     {
         foreach (var component in outcome.Components)
@@ -106,6 +130,9 @@ public class SettingsApplyCommand(
                     break;
             }
         }
+
+        if (outcome.Ownership is { } ownership)
+            ReportOwnership(ownership, mode);
 
         foreach (var undeclared in outcome.Undeclared)
             Console.Verbose($"Not recorded in the settings file: {Markup.Escape(undeclared)}");

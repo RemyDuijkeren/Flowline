@@ -117,4 +117,24 @@ public class ApplyExitCodeTests
 
         (Result() with { Ownership = ownership }).ExitCode.Should().Be(ExitCode.PartialSuccess);
     }
+
+    [Fact]
+    public void SummaryLine_WithReassignments_CountsThemAndTheirFailures()
+    {
+        var ownership = new OwnershipOutcome(ProcessOwner.TryParse("svc@contoso.com"), null, OwnerProblem.None,
+        [
+            new Reassignment(ConfigurableComponentKind.CloudFlow, "a", "Alice", ComponentOutcomeKind.Applied),
+            new Reassignment(ConfigurableComponentKind.CloudFlow, "b", "Alice", ComponentOutcomeKind.Failed, "no"),
+        ], []);
+
+        (Result(Outcome(ComponentOutcomeKind.Applied)) with { Ownership = ownership }).SummaryLine()
+            .Should().Be("1 applied, 0 unchanged, 0 skipped, 1 failed, 0 undeclared, 1 reassigned");
+    }
+
+    [Fact]
+    public void SummaryLine_WithoutReassignments_IsUnchanged()
+    {
+        Result(Outcome(ComponentOutcomeKind.Applied)).SummaryLine()
+            .Should().Be("1 applied, 0 unchanged, 0 skipped, 0 failed, 0 undeclared");
+    }
 }
