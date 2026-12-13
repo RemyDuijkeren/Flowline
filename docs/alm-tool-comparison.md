@@ -1,6 +1,6 @@
 # Dataverse ALM tool comparison
 
-Last checked: 2026-12-05. Developer-loop tools: [`dev-loop-tool-comparison.md`](dev-loop-tool-comparison.md).
+Last checked: 2026-12-13. Developer-loop tools: [`dev-loop-tool-comparison.md`](dev-loop-tool-comparison.md).
 
 Sources:
 
@@ -61,21 +61,21 @@ call their commands from your own script or pipeline. The same holds for Flowlin
 | **Git-based source control** | **Standard**<br>`clone`/`pull` unpack to `Solution/src` | **Standard**<br>`unpack` via SolutionPackager | **Standard**<br>`Solution.Export` + `Extract` |
 | **Single artifact deployment** | **Standard**<br>`pack` once, `deploy <env> --path <zip>` | **Standard**<br>`pack` then `import` | **Standard**<br>`Solution.Pack` then `Import` |
 | **Branching and merging** | **By extension**<br>`provision dev` branches an environment from PROD; no git-branch to environment mapping | **Not present** | **Not present** |
-| **Multiple solutions in dependency order** | **Partial**<br>Several solutions per repo, one per folder hierarchy (own `.flowline`); deploy order is yours | **By extension**<br>`spkl.json` lists several solutions; no dependency ordering (?) | **By extension**<br>Order the calls in your F# script |
+| **Multiple solutions in dependency order** | **Partial**<br>Several solutions per repo, one per folder hierarchy (own `.flowline`); deploy order is yours, wiki recipe scripts it | **By extension**<br>`spkl.json` lists several solutions; no dependency ordering (?) | **By extension**<br>Order the calls in your F# script |
 | **Solution import vs update vs upgrade** | **Standard**<br>Upgrade when managed and already installed, else import; blocks on a leftover holding solution | **Not present**<br>Plain import | **Not present**<br>`Import` has no upgrade option |
 | **Automatic solution versioning** | **Standard**<br>`pull --bump patch\|minor\|major`; no cross-branch collision guard | **Standard**<br>`increment_on_import` bumps minor | **By extension**<br>Call `Solution.UpdateVersionNumber` |
 | **Configuration data export & deployment** | **Not present** | **Not present** | **Standard**<br>`Data.Export` / `Data.Import` with GUID remapping |
-| **Connection references & environment variables** | **Partial**<br>`settings apply` after `deploy`, not during import | **Not present** | **?** |
-| **Process ownership & activation** | **Partial**<br>Activation via `settings toggle` and the settings file; no owner. `--restore-state` planned | **Not present** | **Standard**<br>ExtendedSolution restores state; `reassignWorkflows`; `activatePluginSteps` |
+| **Connection references & environment variables** | **Partial**<br>`settings apply` after `deploy`, not during import; values can come from CI secrets as `${NAME}` | **Not present** | **?** |
+| **Process ownership & activation** | **Standard**<br>`settings apply` after `deploy`: `ProcessOwner` reassigns cloud flows and classic workflows, the settings file sets activation | **Not present** | **Standard**<br>ExtendedSolution restores state; `reassignWorkflows`; `activatePluginSteps` |
 | **Solution Checker / static analysis** | **Standard**<br>Gate in `pack` and `deploy` | **Not present** | **Not present** |
-| **Validation deployment before promotion** | **Partial**<br>DTAP gate (predecessor holds the same version), missing-component gate, `deploy --dry-run`, `drift`; no disposable validation env | **Not present** | **Not present** |
+| **Validation deployment before promotion** | **Standard**<br>`provision test` copies PROD, then `deploy test` (wiki recipe); DTAP gate, missing-component gate, `deploy --dry-run`, `drift` | **Not present** | **Not present** |
 | **Deployment approvals** | **By extension**<br>CI environment protection | **By extension** | **By extension** |
 | **Custom hooks & extension logic** | **By extension**<br>Script steps around the CLI | **By extension** | **Standard**<br>Everything is an F# script, custom logic sits inline |
 | **Build pro-code components from source** | **Partial**<br>Plugins (`.dll`, `.nupkg`) and web resources; no PCF or Code Apps | **Partial**<br>Plugins, workflow activities, web resources; `map` into the package, build is yours | **Partial**<br>`Plugin.Sync`, `Workflow.Sync`, `WebResource.Sync`; build is yours |
 | **In-product maker self-service** | **Not present**<br>Runs without AzDO/GitHub, but from a terminal, not the maker portal | **Not present** | **Not present** |
 | **Easy visual setup** | **Not present**<br>Interactive CLI prompts, no GUI; local loop needs no YAML | **Not present** | **Not present** |
 | **Environment settings your product depends on** | **Not present** | **Not present** | **Not present** |
-| **Delegated deployments without secrets** | **By extension**<br>Uses the PAC auth profile; PAC supports managed identity and Azure DevOps federation | **Not present**<br>User credentials or interactive | **Not present**<br>Client secret at best |
+| **Delegated deployments without secrets** | **By extension**<br>Uses the PAC auth profile; PAC supports managed identity, GitHub and Azure DevOps federation | **Not present**<br>User credentials or interactive | **Not present**<br>Client secret at best |
 | **Managed environments** | **Not present**<br>Not required | **Not present**<br>Not required | **Not present**<br>Not required |
 | **Out-of-the-box deployment analytics** | **Not present** | **Not present** | **Not present** |
 | **Post-deployment sharing & security-role assignment** | **Not present** | **Not present** | **Not present** |
