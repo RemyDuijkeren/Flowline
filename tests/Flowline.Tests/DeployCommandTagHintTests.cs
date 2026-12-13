@@ -17,4 +17,15 @@ public class DeployCommandTagHintTests
     [InlineData(EnvironmentRole.Test, "")]
     public void BuildDeployedTagHint_MissingRoleOrCommit_GivesNoHint(EnvironmentRole? role, string? commitSha) =>
         DeployCommand.BuildDeployedTagHint(role, commitSha, "ContosoSales", "1.2.4.0").Should().BeNull();
+
+    [Fact]
+    public void BuildSettingsApplyHint_RoleWithSettingsFile_NamesTheApplyCommand() =>
+        DeployCommand.BuildSettingsApplyHint(EnvironmentRole.Prod, settingsFileExists: true)
+            .Should().Be("Apply its settings next: flowline settings apply prod");
+
+    [Theory]
+    [InlineData(null, true)] // URL target: no role-named file to point at
+    [InlineData(EnvironmentRole.Test, false)]
+    public void BuildSettingsApplyHint_NoRoleOrNoFile_GivesNoHint(EnvironmentRole? role, bool exists) =>
+        DeployCommand.BuildSettingsApplyHint(role, exists).Should().BeNull();
 }

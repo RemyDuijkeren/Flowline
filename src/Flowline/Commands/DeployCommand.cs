@@ -6,6 +6,7 @@ using CliWrap;
 using CliWrap.Buffered;
 using Flowline.Core;
 using Flowline.Core.Config;
+using Flowline.Core.Configure;
 using Flowline.Core.Console;
 using Flowline.Core.Dataverse;
 using Flowline.Core.Deploy;
@@ -376,6 +377,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             // never writes git itself, so the user runs the tag and push under their own rights.
             if (BuildDeployedTagHint(target.Role, currentCommitSha, sln.UniqueName, gateVersion) is { } tagHint)
                 Console.Info(Markup.Escape(tagHint));
+            var settingsFileExists = dataverseSolutionFolder != null && target.Role != null
+                && SettingsFileLocator.Locate(dataverseSolutionFolder, target.Role.ToString()).Exists;
+            if (BuildSettingsApplyHint(target.Role, settingsFileExists) is { } applyHint)
+                Console.Info(applyHint);
 
             var resolvedExitCode = ResolvePostImportExitCode(postImportOutcomes);
             switch (resolvedExitCode)
@@ -642,6 +647,13 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         var tag = $"deployed/{r.ToString().ToLowerInvariant()}";
         return $"Mark it in git: git tag -f -a {tag} -m \"{solutionName} {version}\" {commitSha} && git push -f origin refs/tags/{tag}";
     }
+
+    // Deploy leaves the settings file alone: import gives new flows the importer as owner and leaves them off
+    // when their connection references are new. Null for a URL target or when no settings file exists for the role.
+    internal static string? BuildSettingsApplyHint(EnvironmentRole? role, bool settingsFileExists) =>
+        role is { } r && settingsFileExists
+            ? $"Apply its settings next: flowline settings apply {r.ToString().ToLowerInvariant()}"
+            : null;
 
     // U3: printed once every pre-import check has passed under --dry-run — mirrors PushCommand's own
     // dry-run completion tone ("Air push complete...").
