@@ -74,6 +74,8 @@ public static class ProcessOwnerWriter
 {
     const int PrivilegeDenied = unchecked((int)0x80040220);
     const int PrincipalPrivilegeDenied = unchecked((int)0x80040231);
+    const int UserNotAssignedRoles = unchecked((int)0x80042F09);
+    const int FlowServiceClientError = unchecked((int)0x80060467);
     const int WorkflowPublishedByNonOwner = unchecked((int)0x8004500B);
 
     /// <param name="reassignments">
@@ -163,7 +165,7 @@ public static class ProcessOwnerWriter
         Reassignment Failed(string detail) => new(process.Kind, process.Name, from, ComponentOutcomeKind.Failed, detail, owner.Name);
 
         if (turnOff && await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, false)!, ct).ConfigureAwait(false) is { } offFault)
-            return (Failed($"Couldn't turn '{process.Name}' off to reassign it (error 0x{offFault:X8}). It's unchanged."), false, false);
+            return (Failed($"Couldn't turn '{process.Name}' off to reassign it (error 0x{offFault.ErrorCode:X8}). It's unchanged."), false, false);
 
         try
         {
@@ -175,11 +177,11 @@ public static class ProcessOwnerWriter
             // the workflow goes back on here whatever the file declares. Bounded, and on its own token, because
             // the run's token may be the reason we are here.
             using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(30));
-            int? restoreFault;
-            try { restoreFault = await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, true)!, restore.Token).ConfigureAwait(false); }
-            catch (Exception) { restoreFault = -1; }
+            bool restored;
+            try { restored = await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, true)!, restore.Token).ConfigureAwait(false) is null; }
+            catch (Exception) { restored = false; }
 
-            reassignments.Add(Failed(restoreFault is null
+            reassignments.Add(Failed(restored
                 ? $"Interrupted while reassigning '{process.Name}'. It was turned back on; re-run to reassign it."
                 : $"Interrupted while reassigning '{process.Name}', and Flowline couldn't turn it back on. It's off until you turn it on."));
             throw;
@@ -204,29 +206,35 @@ public static class ProcessOwnerWriter
 
             var stillOff = backOn ? "" : " It's also off: Flowline couldn't turn it back on, so turn it on in the maker portal.";
 
-            return (Failed(ownerFault switch
+            return (Failed(ownerFault.ErrorCode switch
             {
                 PrivilegeDenied =>
                     $"Couldn't reassign '{process.Name}': Flowline's identity needs the Change Owner privilege on processes " +
                     "(prvChangeOwnerIdOfWorkflow). System Administrator has it.",
-                PrincipalPrivilegeDenied =>
+                PrincipalPrivilegeDenied or UserNotAssignedRoles =>
                     $"Couldn't reassign '{process.Name}': {owner.Name} has no security role that lets it own processes. Give it one, then re-run.",
-                _ => $"Dataverse refused to reassign '{process.Name}' (error 0x{ownerFault:X8}).",
+                // Seen live: the Flow service checks the new owner's license against the flow's connectors.
+                FlowServiceClientError when ownerFault.Message?.Contains("MissingAdequateQuotaPolicy") == true =>
+                    $"Couldn't reassign '{process.Name}': Power Automate says {owner.Name} needs a license that covers this flow's " +
+                    "premium connectors, such as Power Automate Premium. Assign one, then re-run.",
+                FlowServiceClientError =>
+                    $"Power Automate refused to reassign '{process.Name}': {ownerFault.Message}",
+                _ => $"Dataverse refused to reassign '{process.Name}' (error 0x{ownerFault.ErrorCode:X8}).",
             } + stillOff), false, !backOn);
         }
 
         if (turnBackOn && await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, true)!, ct).ConfigureAwait(false) is { } onFault)
-            return (Failed(onFault is PrivilegeDenied or WorkflowPublishedByNonOwner
+            return (Failed(onFault.ErrorCode is PrivilegeDenied or WorkflowPublishedByNonOwner
                 ? $"Reassigned, but couldn't turn '{process.Name}' back on: turning on a workflow someone else owns needs " +
                   "the 'Act on Behalf of Another User' privilege. It's off until you turn it on or re-run with that privilege."
-                : $"Reassigned, but couldn't turn '{process.Name}' back on (error 0x{onFault:X8}). It's off until you turn it on."),
+                : $"Reassigned, but couldn't turn '{process.Name}' back on (error 0x{onFault.ErrorCode:X8}). It's off until you turn it on."),
                 true, true);
 
         return (new Reassignment(process.Kind, process.Name, from, ComponentOutcomeKind.Applied, ToOwner: owner.Name), true, turnOff && !turnBackOn);
     }
 
-    /// <summary>Writes one update, returning the fault's error code instead of throwing.</summary>
-    static async Task<int?> TryAsync(IOrganizationServiceAsync2 service, Entity update, CancellationToken ct)
+    /// <summary>Writes one update, returning the fault instead of throwing.</summary>
+    static async Task<OrganizationServiceFault?> TryAsync(IOrganizationServiceAsync2 service, Entity update, CancellationToken ct)
     {
         try
         {
@@ -235,7 +243,7 @@ public static class ProcessOwnerWriter
         }
         catch (FaultException<OrganizationServiceFault> ex)
         {
-            return ex.Detail?.ErrorCode ?? 0;
+            return ex.Detail ?? new OrganizationServiceFault();
         }
     }
 }

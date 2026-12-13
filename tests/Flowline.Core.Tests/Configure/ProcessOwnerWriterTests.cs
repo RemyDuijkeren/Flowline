@@ -23,6 +23,7 @@ public class ProcessOwnerWriterTests
         public Func<Guid, string, bool> Faults = (_, _) => false;
         public Func<Guid, string, bool> Interrupts = (_, _) => false;
         public int FaultCode = unchecked((int)0x80040220);
+        public string FaultMessage = "denied";
 
         public IEnumerable<string> For(Guid id) => Writes.Where(w => w.Id == id).Select(w => w.Write);
     }
@@ -58,7 +59,7 @@ public class ProcessOwnerWriterTests
                 if (recorder.Interrupts(entity.Id, write))
                     throw new OperationCanceledException();
                 if (recorder.Faults(entity.Id, write))
-                    throw new FaultException<OrganizationServiceFault>(new OrganizationServiceFault { ErrorCode = recorder.FaultCode }, "denied");
+                    throw new FaultException<OrganizationServiceFault>(new OrganizationServiceFault { ErrorCode = recorder.FaultCode, Message = recorder.FaultMessage }, recorder.FaultMessage);
                 recorder.Writes.Add((entity.Id, write));
             });
         return (service, recorder);
@@ -213,6 +214,35 @@ public class ProcessOwnerWriterTests
         recorder.For(second.Id).Should().Equal("owner");
         result.Outcome!.Failed.Should().Be(1);
         result.Outcome.Reassignments[0].Detail.Should().Contain("prvChangeOwnerIdOfWorkflow");
+    }
+
+    // Seen live: an owner with no security role in the environment is refused with UserNotAssignedRoles.
+    [Theory]
+    [InlineData(unchecked((int)0x80042F09))]
+    [InlineData(unchecked((int)0x80040231))]
+    public async Task OwnerWithoutASecurityRole_DetailSaysToGiveItOne(int code)
+    {
+        var (service, recorder) = Service();
+        recorder.FaultCode = code;
+        recorder.Faults = (_, write) => write == "owner";
+
+        var result = await Apply(service, Doc(), RunMode.Normal, Flow("a"));
+
+        result.Outcome!.Reassignments.Should().ContainSingle().Which.Detail.Should().Contain("no security role");
+    }
+
+    // Seen live: Power Automate refuses a new owner whose license doesn't cover the flow's premium connectors.
+    [Fact]
+    public async Task FlowServiceRefusesForLicense_DetailNamesTheLicense()
+    {
+        var (service, recorder) = Service();
+        recorder.FaultCode = unchecked((int)0x80060467);
+        recorder.FaultMessage = "Flow client error returned with status code \"Forbidden\" and details \"{\"error\":{\"code\":\"MissingAdequateQuotaPolicy\"}}\".";
+        recorder.Faults = (_, write) => write == "owner";
+
+        var result = await Apply(service, Doc(), RunMode.Normal, Flow("a"));
+
+        result.Outcome!.Reassignments.Should().ContainSingle().Which.Detail.Should().Contain("license");
     }
 
     // A missing privilege would otherwise leave every active classic workflow in the solution switched off.
