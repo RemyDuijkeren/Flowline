@@ -161,6 +161,16 @@ public class SettingsValueReferencesTests
     public void HasReference_DetectsAnyDollarBrace(string? value, bool expected) =>
         SettingsValueReferences.HasReference(value).Should().Be(expected);
 
+    // What `settings set` compares against: the value the file will apply next time, read without asking.
+    [Theory]
+    [InlineData("https://${HOST}/api", "https://contoso.com/api")]
+    [InlineData("${MISSING}", null)]
+    [InlineData("${OS.HOST}", null)]
+    [InlineData("${EMPTY}", null)]
+    public void ResolveFromEnvironment_ResolvesOnlyWhenEveryNameIsSet(string value, string? expected) =>
+        SettingsValueReferences.ResolveFromEnvironment(value, Env(("HOST", "contoso.com"), ("EMPTY", "")))
+            .Should().Be(expected);
+
     [Fact]
     public void NamesIn_ReturnsDistinctNamesInOrder() =>
         SettingsValueReferences.NamesIn("${B}-${A}-${B}").Should().Equal("B", "A");

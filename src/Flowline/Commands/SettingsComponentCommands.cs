@@ -357,6 +357,21 @@ public abstract class SettingsComponentCommandBase<TSettings>(
         var name = outcome.Component.Name;
         var file = Markup.Escape(Path.GetFileName(location.Path));
 
+        // A referenced value lives in a variable, not in the file. Rewriting the entry would commit the very
+        // value the reference keeps out of it, so the run says where the value comes from and offers nothing.
+        if (writtenValue is not null
+            && SettingsFileDeclaration.DeclaredValue(document, kind, name) is { } declared
+            && SettingsValueReferences.HasReference(declared))
+        {
+            if (SettingsValueReferences.ResolveFromEnvironment(declared, Environment.GetEnvironmentVariable) != writtenValue)
+                Console.Warning(
+                    $"{file} takes {Markup.Escape(name)} from '{Markup.Escape(declared)}', so the next " +
+                    "'flowline settings apply' writes back whatever that resolves to. Set the variable to the " +
+                    "new value to keep it.");
+
+            return;
+        }
+
         var declares = writtenValue is not null
             ? SettingsFileDeclaration.DeclaredValue(document, kind, name) is { Length: > 0 }
             : SettingsFileDeclaration.DeclaredState(document, kind, name) is not null;

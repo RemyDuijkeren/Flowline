@@ -38,7 +38,6 @@ public class SettingsApplyCommand(
         var role = ResolveRoleOrThrow(settings.Target, standalone);
 
         var (env, profile) = await Environments.ResolveAsync(Config, settings.Target, role, cancellationToken);
-        var solutionName = await ResolveSolutionNameAsync(settings, standalone, null, env, cancellationToken);
 
         var location = await ResolveSettingsFileAsync(
             settings.SettingsFile, role, standalone, null, forWriting: false, cancellationToken);
@@ -48,6 +47,14 @@ public class SettingsApplyCommand(
                 $"No settings file at '{ConsolePath.FormatRelativePath(location.Path, RootFolder)}'. " +
                 $"Run 'flowline settings capture {settings.Target}' to create one.");
 
+        // Before connecting: a run missing a value stops without having touched the environment, and
+        // without making anyone wait for a connection first.
+        var document = SettingsValueReferences.Resolve(
+            SettingsFileReader.Read(location.Path), Environment.GetEnvironmentVariable,
+            IsInteractive() ? AskForValue : null);
+
+        var solutionName = await ResolveSolutionNameAsync(settings, standalone, null, env, cancellationToken);
+
         var mode = settings.DryRun ? RunMode.DryRun : RunMode.Normal;
         var (service, _) = await ConnectToDataverseAsync(DataverseConnector, env.EnvironmentUrl!, cancellationToken, profile);
 
@@ -56,12 +63,16 @@ public class SettingsApplyCommand(
         Console.Info(SettingsSupport.BuildResolutionNote(location));
 
         var outcome = await new ConfigureApplyService()
-            .ApplyAsync(service, SettingsFileReader.Read(location.Path), inventory, mode, cancellationToken);
+            .ApplyAsync(service, document, inventory, mode, cancellationToken);
 
         Report(outcome, mode, env.DisplayName ?? settings.Target);
 
         return (int)outcome.ExitCode;
     }
+
+    string AskForValue(string name, IReadOnlyList<string> usedBy) =>
+        Console.Prompt(new TextPrompt<string>(FlowlineConsoleExtensions.Question(
+            $"Value for {Markup.Escape(name)} ({Markup.Escape(string.Join(", ", usedBy))}):")).Secret());
 
     /// <summary>
     /// Reports every component on its own line, then the one summary line.

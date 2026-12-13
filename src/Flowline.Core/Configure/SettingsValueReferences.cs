@@ -41,9 +41,24 @@ public static partial class SettingsValueReferences
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
+    static bool IsUnreadable(string value) =>
+        ReferencePattern().Matches(value).Any(m => !m.Groups["close"].Success || !NamePattern().IsMatch(m.Groups["body"].Value));
+
     /// <summary>Replaces every reference in one value, given a value for each name it uses.</summary>
     public static string Substitute(string value, IReadOnlyDictionary<string, string> values) =>
         ReferencePattern().Replace(value, m => values[m.Groups["body"].Value]);
+
+    /// <summary>
+    /// The value a reference stands for right now, read from the environment without asking. Null when a
+    /// name is unset or the reference can't be read, since then nobody can say what the next apply writes.
+    /// </summary>
+    public static string? ResolveFromEnvironment(string value, Func<string, string?> lookup)
+    {
+        if (IsUnreadable(value)) return null;
+
+        var values = NamesIn(value).ToDictionary(n => n, n => lookup(n), StringComparer.Ordinal);
+        return values.Values.Any(string.IsNullOrEmpty) ? null : Substitute(value, values!);
+    }
 
     /// <summary>
     /// Returns a copy of the document with every reference replaced by its value.
@@ -71,8 +86,7 @@ public static partial class SettingsValueReferences
         if (entries.Count == 0) return copy;
 
         var unreadable = entries
-            .Where(e => ReferencePattern().Matches(e.Value)
-                .Any(m => !m.Groups["close"].Success || !NamePattern().IsMatch(m.Groups["body"].Value)))
+            .Where(e => IsUnreadable(e.Value))
             .Select(e => e.Label)
             .ToList();
 
