@@ -11,6 +11,37 @@ namespace Flowline.Core.Configure;
 /// </remarks>
 public sealed record ComponentStateEntry(string Name, bool Enabled);
 
+/// <summary>How a declared <see cref="ProcessOwner"/> is looked up in the target environment.</summary>
+public enum ProcessOwnerKind
+{
+    /// <summary>A user, matched on <c>systemuser.domainname</c> (their UPN).</summary>
+    User,
+
+    /// <summary>An application user, matched on <c>systemuser.applicationid</c>.</summary>
+    ApplicationUser,
+}
+
+/// <summary>The one owner a settings file declares for its cloud flows and classic workflows.</summary>
+/// <param name="Value">The value as written in the file, written back unchanged.</param>
+/// <param name="Kind">Which column the value is matched on.</param>
+public sealed record ProcessOwner(string Value, ProcessOwnerKind Kind)
+{
+    /// <summary>Reads the kind from the value's shape, or <c>null</c> when it has neither.</summary>
+    /// <remarks>
+    /// A UPN always carries an <c>@</c> and a GUID never does, so the shape alone settles the kind without a
+    /// second key to keep in step. A user's <c>systemuserid</c> is a GUID too, and is read here as an
+    /// application ID: it differs in every environment, so it is never the right thing to write, and the
+    /// lookup reports it as not found.
+    /// </remarks>
+    public static ProcessOwner? TryParse(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        if (value.Contains('@')) return new ProcessOwner(value, ProcessOwnerKind.User);
+        if (Guid.TryParse(value, out _)) return new ProcessOwner(value, ProcessOwnerKind.ApplicationUser);
+        return null;
+    }
+}
+
 /// <summary>
 /// The in-memory shape of a settings file: PAC's own sections carried verbatim, plus Flowline's typed ones.
 /// </summary>
@@ -52,6 +83,9 @@ public sealed class SettingsDocument
     /// <summary>Top-level property name holding declared public view state.</summary>
     public const string ViewsProperty = "Views";
 
+    /// <summary>Top-level property name holding the owner of cloud flows and classic workflows.</summary>
+    public const string ProcessOwnerProperty = "ProcessOwner";
+
     /// <summary>
     /// The section holding declared state for one class, or <c>null</c> when the class carries a value
     /// rather than a state.
@@ -82,6 +116,16 @@ public sealed class SettingsDocument
 
     /// <summary>Every top-level property Flowline does not own, in the order the source file carried them.</summary>
     public IDictionary<string, JsonNode?> PassThrough { get; init; } = new Dictionary<string, JsonNode?>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The owner every cloud flow and classic workflow should have, or <c>null</c> to leave ownership alone.
+    /// </summary>
+    /// <remarks>
+    /// Typed rather than left in <see cref="PassThrough"/>, because capture and the shared-file refresh
+    /// rebuild the pass-through bag from PAC's skeleton alone: an owner kept there would vanish on the next
+    /// capture. Neither ever derives one from the environment; they only carry it forward.
+    /// </remarks>
+    public ProcessOwner? ProcessOwner { get; init; }
 
     /// <summary>Declared state for Power Automate cloud flows, keyed by <c>workflow.uniquename</c> (KTD9).</summary>
     public IList<ComponentStateEntry> CloudFlows { get; init; } = [];

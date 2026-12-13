@@ -72,6 +72,8 @@ public sealed class ConfigurePullService
             // The existing file's line endings survive a pull, so re-pulling a committed file does not
             // rewrite every line of it (R12c).
             NewLine = existing?.NewLine ?? skeleton.NewLine,
+            // Carried, never derived: the skeleton knows nothing of it, and capture never picks an owner.
+            ProcessOwner = existing?.ProcessOwner,
         };
 
         foreach (var section in skeleton.PassThrough)

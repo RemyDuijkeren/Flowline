@@ -128,4 +128,16 @@ public class SettingsTemplateServiceTests
         result.Added.Should().BeEmpty();
         result.Vanished.Should().BeEmpty();
     }
+
+    // The owner is one value valid in every environment, so the shared file is a natural home for it. A
+    // refresh rebuilds the document from PAC's skeleton, which knows nothing of it.
+    [Fact]
+    public void Merge_KeepsTheProcessOwner()
+    {
+        var existing = Doc("""{ "EnvironmentVariables": [], "ProcessOwner": "svc-flows@contoso.com" }""");
+
+        var result = SettingsTemplateService.Merge(Doc(PacSkeleton), existing);
+
+        result.Document.ProcessOwner.Should().Be(existing.ProcessOwner);
+    }
 }

@@ -46,6 +46,8 @@ public static class SettingsTemplateService
             // Inherited like the capture path (R12c): a re-run against an unchanged solution should not
             // rewrite every line of a file someone already committed.
             NewLine = existing?.NewLine ?? skeleton.NewLine,
+            // Carried, never derived: the skeleton knows nothing of it, and capture never picks an owner.
+            ProcessOwner = existing?.ProcessOwner,
         };
 
         foreach (var section in skeleton.PassThrough)

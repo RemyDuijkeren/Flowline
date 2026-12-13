@@ -518,4 +518,28 @@ public class ConfigurePullServiceTests
         result.Document.CloudFlows.Should().ContainSingle().Which.Name.Should().Be("Order Processing");
         result.Document.Workflows.Should().ContainSingle().Which.Name.Should().Be("Escalate case");
     }
+
+    // ── ProcessOwner ─────────────────────────────────────────────────────────
+
+    // Capture never chooses an owner: it would pin whoever happened to import last. One the team already
+    // declared survives, because the document is rebuilt from PAC's skeleton, which knows nothing of it.
+    [Fact]
+    public async Task Build_KeepsTheExistingProcessOwner()
+    {
+        var existing = Doc("""{ "EnvironmentVariables": [], "ProcessOwner": "svc-flows@contoso.com" }""");
+
+        var result = await new ConfigurePullService()
+            .BuildAsync(Service(), Doc(PacSkeleton), existing, new SolutionInventory([]), CancellationToken.None);
+
+        result.Document.ProcessOwner.Should().Be(existing.ProcessOwner);
+    }
+
+    [Fact]
+    public async Task Build_NoExistingProcessOwner_WritesNone()
+    {
+        var result = await new ConfigurePullService()
+            .BuildAsync(Service(), Doc(PacSkeleton), Doc(PacSkeleton), new SolutionInventory([Flow("MyFlow", true)]), CancellationToken.None);
+
+        result.Document.ProcessOwner.Should().BeNull();
+    }
 }

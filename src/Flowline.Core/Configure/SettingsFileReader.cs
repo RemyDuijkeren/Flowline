@@ -42,6 +42,9 @@ public static class SettingsFileReader
         var document = new SettingsDocument
         {
             NewLine = json.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n",
+            ProcessOwner = obj.TryGetPropertyValue(SettingsDocument.ProcessOwnerProperty, out var owner)
+                ? ReadProcessOwner(owner)
+                : null,
         };
 
         foreach (var property in obj.ToList())
@@ -77,6 +80,8 @@ public static class SettingsFileReader
                 case SettingsDocument.PluginStepsProperty:
                     ReadStateEntries(value, property.Key, document.PluginSteps);
                     break;
+                case SettingsDocument.ProcessOwnerProperty:
+                    break;
                 default:
                     document.PassThrough[property.Key] = value;
                     break;
@@ -103,6 +108,11 @@ public static class SettingsFileReader
 
         foreach (var pair in document.PassThrough)
             obj[pair.Key] = pair.Value?.DeepClone();
+
+        // After PAC's sections and before Flowline's state sections, which is where a hand-written line
+        // lands in practice. A file that puts it elsewhere is reordered once, on the first write.
+        if (document.ProcessOwner is { } owner)
+            obj[SettingsDocument.ProcessOwnerProperty] = owner.Value;
 
         if (document.CloudFlows.Count > 0)
             obj[SettingsDocument.CloudFlowsProperty] = WriteStateEntries(document.CloudFlows);
@@ -198,6 +208,15 @@ public static class SettingsFileReader
 
             into.Add(new ComponentStateEntry(name, isEnabled));
         }
+    }
+
+    static ProcessOwner ReadProcessOwner(JsonNode? node)
+    {
+        var text = node is JsonValue value && value.TryGetValue<string>(out var s) ? s : null;
+
+        return (text is null ? null : ProcessOwner.TryParse(text))
+            ?? throw new FlowlineException(ExitCode.ConfigInvalid,
+                $"'{SettingsDocument.ProcessOwnerProperty}' needs a user's UPN (name@contoso.com) or an application user's application ID (a GUID).");
     }
 
     static JsonObject WriteStateEntries(IEnumerable<ComponentStateEntry> entries)

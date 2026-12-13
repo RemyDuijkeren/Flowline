@@ -334,4 +334,66 @@ public class SettingsFileReaderTests
         act.Should().Throw<FlowlineException>()
             .Which.ExitCode.Should().Be(ExitCode.ConfigInvalid);
     }
+
+    // ── ProcessOwner ─────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Parse_ProcessOwnerWithAnAt_IsAUser()
+    {
+        var document = SettingsFileReader.Parse("""{ "ProcessOwner": "svc-flows@contoso.com" }""");
+
+        document.ProcessOwner.Should().Be(new ProcessOwner("svc-flows@contoso.com", ProcessOwnerKind.User));
+        document.PassThrough.Should().NotContainKey(SettingsDocument.ProcessOwnerProperty);
+    }
+
+    [Fact]
+    public void Parse_ProcessOwnerThatIsAGuid_IsAnApplicationUser()
+    {
+        var document = SettingsFileReader.Parse("""{ "ProcessOwner": "5f0c3e1a-2b4d-4e6f-8a9b-0c1d2e3f4a5b" }""");
+
+        document.ProcessOwner.Should().Be(
+            new ProcessOwner("5f0c3e1a-2b4d-4e6f-8a9b-0c1d2e3f4a5b", ProcessOwnerKind.ApplicationUser));
+    }
+
+    [Theory]
+    [InlineData("""{ "ProcessOwner": "svc-flows" }""")]
+    [InlineData("""{ "ProcessOwner": "" }""")]
+    [InlineData("""{ "ProcessOwner": "   " }""")]
+    [InlineData("""{ "ProcessOwner": 42 }""")]
+    [InlineData("""{ "ProcessOwner": { "Upn": "svc-flows@contoso.com" } }""")]
+    [InlineData("""{ "ProcessOwner": null }""")]
+    public void Parse_ProcessOwnerThatIsNeitherAUpnNorAnAppId_IsRejected(string json)
+    {
+        var act = () => SettingsFileReader.Parse(json);
+
+        act.Should().Throw<FlowlineException>()
+            .Where(e => e.ExitCode == ExitCode.ConfigInvalid)
+            .Which.Message.Should().Contain("UPN").And.Contain("application ID");
+    }
+
+    [Fact]
+    public void Parse_NoProcessOwner_LeavesItUnset()
+    {
+        var document = SettingsFileReader.Parse("""{ "EnvironmentVariables": [] }""");
+
+        document.ProcessOwner.Should().BeNull();
+        SettingsFileReader.Write(document).Should().NotContain(SettingsDocument.ProcessOwnerProperty);
+    }
+
+    [Fact]
+    public void ReadThenWrite_ProcessOwnerAfterThePacSections_RoundTripsUnchanged()
+    {
+        var json = """
+            {
+              "EnvironmentVariables": [],
+              "ConnectionReferences": [],
+              "ProcessOwner": "svc-flows@contoso.com",
+              "CloudFlows": {
+                "Order Processing": false
+              }
+            }
+            """.ReplaceLineEndings("\n");
+
+        SettingsFileReader.Write(SettingsFileReader.Parse(json)).Should().Be(json);
+    }
 }
