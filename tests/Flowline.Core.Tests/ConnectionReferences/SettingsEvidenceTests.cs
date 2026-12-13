@@ -31,17 +31,18 @@ public sealed class SettingsEvidenceTests : IDisposable
         prod.ConnectionIds.ContainsKey("b_ref").Should().BeFalse("an empty id is undeclared");
     }
 
-    // A reference names a variable, not a connection. Comparing it against another role's id would report
-    // a difference that says nothing about how the environments are actually bound.
+    // A reference is compared as written, never resolved. Dropping it made two references to different
+    // variables look alike ("declares neither"), so pull offered to merge them.
     [Fact]
-    public void ReferencedConnectionId_IsUndeclared()
+    public void ReferencedConnectionId_IsKeptAsWritten()
     {
         Write("deploymentSettings.prod.json",
-            """{"ConnectionReferences":[{"LogicalName":"a_ref","ConnectionId":"CONN-1"},{"LogicalName":"b_ref","ConnectionId":"${CONN_DV}"}]}""");
+            """{"ConnectionReferences":[{"LogicalName":"a_ref","ConnectionId":"${CONN_A}"},{"LogicalName":"b_ref","ConnectionId":"${CONN_B}"}]}""");
 
         var prod = SettingsEvidence.Read(_dir).Single(e => e.Role == EnvironmentRole.Prod);
 
-        prod.ConnectionIds.Keys.Should().Equal("a_ref");
+        prod.ConnectionIds["a_ref"].Should().Be("${CONN_A}");
+        prod.ConnectionIds["b_ref"].Should().Be("${CONN_B}");
     }
 
     [Fact]

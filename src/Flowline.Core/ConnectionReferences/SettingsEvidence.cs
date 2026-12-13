@@ -6,7 +6,7 @@ namespace Flowline.Core.ConnectionReferences;
 /// <summary>What one role's settings file says about connection references.</summary>
 /// <param name="Role">The role the file belongs to.</param>
 /// <param name="HasFile">Whether <c>deploymentSettings.&lt;role&gt;.json</c> exists. No file is no evidence.</param>
-/// <param name="ConnectionIds">Logical name to connection id, case-insensitive. Entries with an empty id or a <c>${NAME}</c> reference are left out, which makes them undeclared.</param>
+/// <param name="ConnectionIds">Logical name to connection id, case-insensitive. Entries with an empty id are left out, which makes them undeclared.</param>
 public sealed record RoleEvidence(EnvironmentRole Role, bool HasFile, IReadOnlyDictionary<string, string> ConnectionIds);
 
 /// <summary>Reads the role settings files that show whether connection references are bound alike in each environment.</summary>
@@ -37,9 +37,9 @@ public static class SettingsEvidence
             {
                 var name = entry["LogicalName"]?.GetValue<string>();
                 var id = entry["ConnectionId"]?.GetValue<string>();
-                if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(id)
-                    && !SettingsValueReferences.HasReference(id))
-                    ids[name] = id;
+                // A ${NAME} reference is kept as written: two entries naming one variable are bound alike,
+                // and two naming different variables are not, without reading either variable.
+                if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(id)) ids[name] = id;
             }
 
             result.Add(new RoleEvidence(role, true, ids));
