@@ -62,6 +62,14 @@ public static class ProcessOwnership
         return owners;
     }
 
+    /// <summary>Reads every process's owner and returns the ones the mixed-or-disabled hint should name.</summary>
+    public static async Task<IReadOnlyList<OwnerPrincipal>> ReadHintOwnersAsync(
+        IOrganizationServiceAsync2 service, SolutionInventory inventory, CancellationToken ct)
+    {
+        var owners = await ReadOwnersAsync(service, inventory, ct).ConfigureAwait(false);
+        return HintOwners(inventory.OfKinds(Kinds).Select(c => OwnerOf(c, owners)));
+    }
+
     /// <summary>A process's current owner as read by <see cref="ReadOwnersAsync"/>, or as much as its reference says.</summary>
     /// <remarks>
     /// The fallback covers an owner the batch read did not return, so a hint still counts it rather than

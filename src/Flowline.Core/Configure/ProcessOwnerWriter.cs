@@ -89,21 +89,30 @@ public static class ProcessOwnerWriter
         if (processes.Count == 0)
             return new ProcessOwnerWriteResult(null, inventory);
 
-        var owners = await ProcessOwnership.ReadOwnersAsync(service, inventory, ct).ConfigureAwait(false);
-        OwnerPrincipal CurrentOwner(InventoryComponent c) => ProcessOwnership.OwnerOf(c, owners);
-
         var declared = document.ProcessOwner;
-        var resolved = declared is null ? null : await ProcessOwnership.ResolveAsync(service, declared, ct).ConfigureAwait(false);
-        var problem = declared is null ? OwnerProblem.None
-            : resolved is null ? OwnerProblem.NotFound
+        if (declared is null)
+            return new ProcessOwnerWriteResult(
+                new OwnershipOutcome(null, null, OwnerProblem.None, [],
+                    await ProcessOwnership.ReadHintOwnersAsync(service, inventory, ct).ConfigureAwait(false)),
+                inventory);
+
+        var resolved = await ProcessOwnership.ResolveAsync(service, declared, ct).ConfigureAwait(false);
+        var problem = resolved is null ? OwnerProblem.NotFound
             : resolved.IsDisabled ? OwnerProblem.Disabled
             : OwnerProblem.None;
 
         if (resolved is null || problem != OwnerProblem.None)
             return new ProcessOwnerWriteResult(
                 new OwnershipOutcome(declared, resolved, problem, [],
-                    ProcessOwnership.HintOwners(processes.Select(CurrentOwner))),
+                    await ProcessOwnership.ReadHintOwnersAsync(service, inventory, ct).ConfigureAwait(false)),
                 inventory);
+
+        // The steady state of a re-run: one enabled owner holds everything, so there is nothing to write or name.
+        if (processes.All(p => p.Owner?.Id == resolved.Id))
+            return new ProcessOwnerWriteResult(new OwnershipOutcome(declared, resolved, OwnerProblem.None, [], []), inventory);
+
+        var owners = await ProcessOwnership.ReadOwnersAsync(service, inventory, ct).ConfigureAwait(false);
+        OwnerPrincipal CurrentOwner(InventoryComponent c) => ProcessOwnership.OwnerOf(c, owners);
 
         var leftOff = new HashSet<Guid>();
         var keptOldOwner = new HashSet<Guid>();

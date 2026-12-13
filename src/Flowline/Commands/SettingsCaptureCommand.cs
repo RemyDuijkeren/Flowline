@@ -370,9 +370,7 @@ public class SettingsCaptureCommand(
 
             // Capture never writes an owner, so this is how a team finds out the setting exists: at the
             // moment the environment shows why it matters.
-            var owners = await ProcessOwnership.ReadOwnersAsync(service, inventory, ct);
-            var hintOwners = ProcessOwnership.HintOwners(
-                inventory.OfKinds(ProcessOwnership.Kinds).Select(c => ProcessOwnership.OwnerOf(c, owners)));
+            var hintOwners = await ProcessOwnership.ReadHintOwnersAsync(service, inventory, ct);
             if (hintOwners.Count > 0)
                 Console.Warning(SettingsSupport.BuildOwnerHint(hintOwners, ownerDeclared: result.Document.ProcessOwner is not null));
 

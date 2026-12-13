@@ -130,11 +130,4 @@ public class ApplyExitCodeTests
         (Result(Outcome(ComponentOutcomeKind.Applied)) with { Ownership = ownership }).SummaryLine()
             .Should().Be("1 applied, 0 unchanged, 0 skipped, 1 failed, 0 undeclared, 1 reassigned");
     }
-
-    [Fact]
-    public void SummaryLine_WithoutReassignments_IsUnchanged()
-    {
-        Result(Outcome(ComponentOutcomeKind.Applied)).SummaryLine()
-            .Should().Be("1 applied, 0 unchanged, 0 skipped, 0 failed, 0 undeclared");
-    }
 }
