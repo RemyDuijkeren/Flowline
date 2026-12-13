@@ -196,6 +196,34 @@ public class SolutionComponentInventoryTests
         inventory.Components.Should().ContainSingle().Which.Kind.Should().Be(expected);
     }
 
+    // Ownership is reconciled per process, so the inventory has to say who owns each one.
+    [Fact]
+    public async Task ReadAsync_CarriesEachProcesssOwner()
+    {
+        var id = Guid.NewGuid();
+        var owner = new EntityReference("systemuser", Guid.NewGuid());
+        var service = Substitute.For<IOrganizationServiceAsync2>();
+        service.RetrieveMultipleAsync(Arg.Any<QueryExpression>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var query = call.Arg<QueryExpression>();
+                if (query.EntityName == "solutioncomponent")
+                    return Task.FromResult(new EntityCollection([SolutionComponent(id)]));
+                if (query.EntityName == "workflow")
+                {
+                    query.ColumnSet.Columns.Should().Contain("ownerid");
+                    var row = WorkflowRow(id, "order_processing", 5);
+                    row["ownerid"] = owner;
+                    return Task.FromResult(new EntityCollection([row]));
+                }
+                return Task.FromResult(new EntityCollection([]));
+            });
+
+        var inventory = await SolutionComponentInventory.ReadAsync(service, "Contoso", CancellationToken.None);
+
+        inventory.Components.Should().ContainSingle().Which.Owner.Should().Be(owner);
+    }
+
     // The user-visible bug: a business process flow showed up in a pulled settings file. Proves the row
     // cannot reach the inventory even when Dataverse hands it back, which asserting the query condition
     // alone does not.

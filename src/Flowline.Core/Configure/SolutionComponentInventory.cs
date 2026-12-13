@@ -156,6 +156,9 @@ public static class ConfigurableComponentKinds
 /// lets a run say which view to make default first instead of relaying an error code. Always
 /// <c>false</c> for every other class.
 /// </param>
+/// <param name="Owner">
+/// <c>workflow.ownerid</c>, a user or a team, for every Process row. <c>null</c> for every other class.
+/// </param>
 public sealed record InventoryComponent(
     ConfigurableComponentKind Kind,
     string Name,
@@ -167,7 +170,8 @@ public sealed record InventoryComponent(
     bool Suspended = false,
     string? ConnectorId = null,
     string? Table = null,
-    bool IsDefault = false);
+    bool IsDefault = false,
+    EntityReference? Owner = null);
 
 /// <summary>Everything the target holds for one solution, in the classes a settings file can declare.</summary>
 public sealed record SolutionInventory(IReadOnlyList<InventoryComponent> Components)
@@ -360,7 +364,7 @@ public static class SolutionComponentInventory
 
         var query = new QueryExpression("workflow")
         {
-            ColumnSet = new ColumnSet("workflowid", "uniquename", "name", "statecode", "category", "primaryentity"),
+            ColumnSet = new ColumnSet("workflowid", "uniquename", "name", "statecode", "category", "primaryentity", "ownerid"),
             NoLock = true,
         };
         query.Criteria.AddCondition("workflowid", ConditionOperator.In, ids.Cast<object>().ToArray());
@@ -381,7 +385,8 @@ public static class SolutionComponentInventory
                 e.Id,
                 IsWorkflowActive(e),
                 Suspended: IsWorkflowSuspended(e),
-                Table: e.GetAttributeValue<string>("primaryentity")))
+                Table: e.GetAttributeValue<string>("primaryentity"),
+                Owner: e.GetAttributeValue<EntityReference>("ownerid")))
             .Where(c => c.Name.Length > 0)
             .ToList();
     }
