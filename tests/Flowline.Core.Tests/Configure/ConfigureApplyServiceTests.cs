@@ -530,4 +530,100 @@ public class ConfigureApplyServiceTests
             .Which.Outcome.Should().Be(ComponentOutcomeKind.Skipped);
         await service.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
     }
+
+    // ── ProcessOwner tier ────────────────────────────────────────────────────
+
+    static readonly Guid NewOwnerId = Guid.NewGuid();
+
+    /// <summary>A service whose only user is the declared owner, recording each workflow write in order.</summary>
+    static (IOrganizationServiceAsync2 Service, List<string> Writes) OwnerService(bool ownerExists = true)
+    {
+        var service = Substitute.For<IOrganizationServiceAsync2>();
+        var writes = new List<string>();
+        service.RetrieveMultipleAsync(Arg.Any<QueryExpression>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                var query = call.Arg<QueryExpression>();
+                var byUpn = query.EntityName == "systemuser" && query.Criteria.Conditions.Any(c => c.AttributeName == "domainname");
+                return Task.FromResult(byUpn && ownerExists
+                    ? new EntityCollection([new Entity("systemuser", NewOwnerId) { ["fullname"] = "Service Flows" }])
+                    : new EntityCollection());
+            });
+        service.When(s => s.UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>()))
+            .Do(call =>
+            {
+                var e = call.Arg<Entity>();
+                writes.Add(e.LogicalName != "workflow" ? e.LogicalName
+                    : e.Contains("ownerid") ? "owner"
+                    : e.GetAttributeValue<OptionSetValue>("statecode").Value == 1 ? "on" : "off");
+            });
+        return (service, writes);
+    }
+
+    static InventoryComponent Owned(ConfigurableComponentKind kind, string name, bool enabled) =>
+        new(kind, name, Guid.NewGuid(), enabled, Owner: new EntityReference("systemuser", Guid.NewGuid()));
+
+    [Fact]
+    public async Task Apply_DeclaredOnFlowInDraft_IsReassignedThenActivatedUnderTheNewOwner()
+    {
+        var (service, writes) = OwnerService();
+        var document = DocumentWith("""{ "ProcessOwner": "svc@contoso.com", "CloudFlows": { "order_processing": true } }""");
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service, document,
+            new SolutionInventory([Owned(ConfigurableComponentKind.CloudFlow, "order_processing", false)]),
+            RunMode.Normal, CancellationToken.None);
+
+        writes.Should().Equal("owner", "on");
+        outcome.Ownership!.Reassigned.Should().Be(1);
+        outcome.ExitCode.Should().Be(ExitCode.Success);
+    }
+
+    [Fact]
+    public async Task Apply_ActiveWorkflowDeclaredOff_IsTurnedOffOnce()
+    {
+        var (service, writes) = OwnerService();
+        var document = DocumentWith("""{ "ProcessOwner": "svc@contoso.com", "Workflows": { "approve_order": false } }""");
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service, document,
+            new SolutionInventory([Owned(ConfigurableComponentKind.Workflow, "approve_order", true)]),
+            RunMode.Normal, CancellationToken.None);
+
+        writes.Should().Equal("off", "owner");
+        outcome.Components.Should().ContainSingle().Which.Outcome.Should().Be(ComponentOutcomeKind.Unchanged);
+    }
+
+    [Fact]
+    public async Task Apply_OwnerNotFound_StillAppliesTheRestAndIsPartialSuccess()
+    {
+        var (service, writes) = OwnerService(ownerExists: false);
+        var document = DocumentWith("""
+            {
+              "ProcessOwner": "gone@contoso.com",
+              "ConnectionReferences": [ { "LogicalName": "cr_dataverse", "ConnectionId": "abc123" } ],
+              "CloudFlows": { "order_processing": false }
+            }
+            """);
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service, document,
+            new SolutionInventory([Reference("cr_dataverse"), Owned(ConfigurableComponentKind.CloudFlow, "order_processing", true)]),
+            RunMode.Normal, CancellationToken.None);
+
+        writes.Should().Equal("connectionreference", "off");
+        outcome.Ownership!.Problem.Should().Be(OwnerProblem.NotFound);
+        outcome.ExitCode.Should().Be(ExitCode.PartialSuccess);
+    }
+
+    [Fact]
+    public async Task Apply_DryRun_ReportsReassignmentsAndWritesNothing()
+    {
+        var (service, writes) = OwnerService();
+        var document = DocumentWith("""{ "ProcessOwner": "svc@contoso.com" }""");
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service, document,
+            new SolutionInventory([Owned(ConfigurableComponentKind.CloudFlow, "a", true), Owned(ConfigurableComponentKind.Workflow, "b", true)]),
+            RunMode.DryRun, CancellationToken.None);
+
+        writes.Should().BeEmpty();
+        outcome.Ownership!.Reassigned.Should().Be(2);
+    }
 }

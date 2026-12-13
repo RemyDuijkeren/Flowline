@@ -99,4 +99,22 @@ public class ApplyExitCodeTests
 
         outcome.SummaryLine().Should().Be("1 applied, 1 unchanged, 1 skipped, 1 failed, 1 undeclared");
     }
+
+    [Fact]
+    public void OwnerThatCouldNotBeUsed_IsPartialSuccess()
+    {
+        var ownership = new OwnershipOutcome(ProcessOwner.TryParse("gone@contoso.com"), null, OwnerProblem.NotFound, [], []);
+
+        (Result(Outcome(ComponentOutcomeKind.Applied)) with { Ownership = ownership })
+            .ExitCode.Should().Be(ExitCode.PartialSuccess);
+    }
+
+    [Fact]
+    public void OneReassignmentFailed_IsPartialSuccess()
+    {
+        var ownership = new OwnershipOutcome(ProcessOwner.TryParse("svc@contoso.com"), null, OwnerProblem.None,
+            [new Reassignment(ConfigurableComponentKind.CloudFlow, "a", "Alice", ComponentOutcomeKind.Failed, "no")], []);
+
+        (Result() with { Ownership = ownership }).ExitCode.Should().Be(ExitCode.PartialSuccess);
+    }
 }

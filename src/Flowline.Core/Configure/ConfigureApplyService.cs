@@ -31,10 +31,12 @@ public sealed class ConfigureApplyService
     {
         var outcomes = new List<ComponentOutcome>();
         var declaredNames = new List<(ConfigurableComponentKind Kind, string Name)>();
+        var reassignments = new List<Reassignment>();
+        OwnershipOutcome? ownership;
 
         try
         {
-            await ApplyTiersAsync(service, document, inventory, mode, outcomes, declaredNames, ct)
+            ownership = await ApplyTiersAsync(service, document, inventory, mode, outcomes, declaredNames, reassignments, ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -43,11 +45,13 @@ public sealed class ConfigureApplyService
             // is the only way the operator learns which components those were; throwing here would leave
             // them to find out by re-reading the environment.
             return new ApplyOutcome(outcomes, Undeclared(inventory, declaredNames), Cancelled: true,
-                ReportOnly: mode.IsReportOnly());
+                ReportOnly: mode.IsReportOnly(),
+                Ownership: reassignments.Count == 0 ? null
+                    : new OwnershipOutcome(document.ProcessOwner, null, OwnerProblem.None, reassignments, []));
         }
 
         var applied = new ApplyOutcome(outcomes, Undeclared(inventory, declaredNames),
-            ReportOnly: mode.IsReportOnly());
+            ReportOnly: mode.IsReportOnly(), Ownership: ownership);
 
         // After the writes, never instead of them: a form whose state changed is invisible until its
         // table is published, and a failure here leaves a change that did happen rather than undoing one.
@@ -60,13 +64,14 @@ public sealed class ConfigureApplyService
         return applied with { PublishFailures = failures };
     }
 
-    async Task ApplyTiersAsync(
+    async Task<OwnershipOutcome?> ApplyTiersAsync(
         IOrganizationServiceAsync2 service,
         SettingsDocument document,
         SolutionInventory inventory,
         RunMode mode,
         List<ComponentOutcome> outcomes,
         List<(ConfigurableComponentKind Kind, string Name)> declaredNames,
+        List<Reassignment> reassignments,
         CancellationToken ct)
     {
         // Tier 1 — values and connection references.
@@ -103,6 +108,13 @@ public sealed class ConfigureApplyService
                 .ConfigureAwait(false));
         }
 
+        // Owner, between the two. After the bindings, like state, so nothing is reassigned into a flow whose
+        // connection is still unset. Before state, so a flow the file declares on is turned on under its new
+        // owner, and the state tier sees the classic workflows this tier left off.
+        var owned = await ProcessOwnerWriter.ApplyAsync(service, document, inventory, mode, reassignments, ct)
+            .ConfigureAwait(false);
+        inventory = owned.Inventory;
+
         // Tier 2 — every class whose state the file declares.
         //
         // Activations before deactivations, across the whole tier rather than per section (R20). Some
@@ -136,6 +148,8 @@ public sealed class ConfigureApplyService
                     currentlySuspended: component.Suspended))
                 .ConfigureAwait(false));
         }
+
+        return owned.Outcome;
     }
 
     /// <summary>

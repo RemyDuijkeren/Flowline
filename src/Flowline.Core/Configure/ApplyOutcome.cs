@@ -10,12 +10,16 @@ namespace Flowline.Core.Configure;
 /// Whether the run was interrupted before it worked through the file. The components it did reach are still
 /// reported, because those were already written to a live environment.
 /// </param>
+/// <param name="Ownership">
+/// What the owner tier did, or <c>null</c> when the solution has no cloud flow or classic workflow.
+/// </param>
 public sealed record ApplyOutcome(
     IReadOnlyList<ComponentOutcome> Components,
     IReadOnlyList<string> Undeclared,
     bool Cancelled = false,
     bool ReportOnly = false,
-    IReadOnlyList<PublishFailure>? PublishFailures = null)
+    IReadOnlyList<PublishFailure>? PublishFailures = null,
+    OwnershipOutcome? Ownership = null)
 {
     /// <summary>Components whose declared state was written.</summary>
     public int Applied => Components.Count(c => c.Outcome == ComponentOutcomeKind.Applied);
@@ -74,8 +78,8 @@ public sealed record ApplyOutcome(
             // An interrupted run outranks everything below it: whatever the components it reached did, the
             // file was not worked through, so neither success nor a component-level verdict describes it.
             if (Cancelled) return ExitCode.Cancelled;
-            if (Failed > 0) return ExitCode.PartialSuccess;
-            if (Components.Count > 0 && Skipped == Components.Count) return ExitCode.Inconclusive;
+            if (Failed > 0 || Ownership?.Failed > 0) return ExitCode.PartialSuccess;
+            if (Components.Count > 0 && Skipped == Components.Count && !(Ownership?.Reassigned > 0)) return ExitCode.Inconclusive;
             return ExitCode.Success;
         }
     }
