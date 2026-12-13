@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Settings files can take a value from an environment variable: write `${NAME}` in an environment variable `Value` or a connection reference `ConnectionId`, alone or inside other text. `settings apply` resolves every reference before it connects. At a terminal an unset variable is asked for with the input hidden; otherwise the run stops with exit 15 naming each missing variable, `--dry-run` included. Any other `${...}` stops with exit 11. `capture` keeps references as written, `set` warns instead of offering to overwrite one, and `pull`'s connection reference cleanup treats a referenced id as undeclared.
 - `pack --unmanaged` packs the unmanaged zip from a managed project for one run, without changing the managed setting in `.flowline`.
 - `pack --force dirty` packs uncommitted changes in the pack inputs, so you can check that work packs before you commit it. It packs what `git add -A` would commit, warns with the changed files, and the zip matches no commit. `--force all` includes it. `deploy` still needs a clean tree.
 

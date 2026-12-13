@@ -86,6 +86,10 @@ routine post-deploy step.
    After writing, it reports how many entries still have no value; at a terminal it offers to fill those
    in, non-interactively it only counts them.
 
+   Keep secrets out of the committed file: write `${NAME}` as a `Value` or `ConnectionId` and `settings apply`
+   reads environment variable `NAME`. Set every referenced variable before an unattended run; an unset one
+   exits 15 before anything is applied, and the error names each one.
+
    To change a single component without the file, use `flowline settings toggle <env> <name> --on|--off`
    or `flowline settings set <env> <name> --value <v>`. The environment comes first: a first argument
    that is neither a role nor a URL exits 15 before anything is read, and when the two were
@@ -240,11 +244,11 @@ Exit codes are a stable public API — they don't change meaning across Flowline
 | 3 | NotFound | A Dataverse solution, or a local file the command needs, wasn't found | Verify the name or path named in the error |
 | 4 | NotAuthenticated | No usable PAC auth profile | Run: `pac auth create --environment <url>` |
 | 10 | ConnectionFailed | Dataverse environment unreachable | Check the environment URL in `.flowline` |
-| 11 | ConfigInvalid | `.flowline`, the `.sln`/`.slnx`, or a settings file is missing or malformed; a role keyword was used with no project to resolve it from; or the solution couldn't be identified outside a project | Check the file named in the error. For a role outside a project, pass the environment URL. When the error asks for a flag, pass it — `--solution-name` outside a project |
+| 11 | ConfigInvalid | `.flowline`, the `.sln`/`.slnx`, or a settings file is missing or malformed; a role keyword was used with no project to resolve it from; the solution couldn't be identified outside a project; or a settings file holds a `${...}` that isn't a `${NAME}` reference | Check the file named in the error. For a role outside a project, pass the environment URL. When the error asks for a flag, pass it — `--solution-name` outside a project |
 | 12 | DirtyWorkingDirectory | Uncommitted git changes block the operation | `git commit` or `git stash` first (`pull` and `pack` also accept `--force dirty`; `deploy` does not) |
 | 13 | BuildFailed | `dotnet build` or PAC pack failed | Fix the build errors and retry |
 | 14 | VersionConflict | Reserved: allocated in this contract but never thrown by any command | — |
-| 15 | ValidationFailed | Missing dependencies, invalid `--force` value, an unknown option, schema mismatch, contradictory flags, a `settings` target that is neither a role nor a URL, a scripted `settings toggle`/`set` write with no component name, or a managed `deploy` target still holding a staged upgrade | Read the error; a staged upgrade prints the `pac` command for each fix, so check Solution history in the target before running either; a flag conflict names both flags, an unknown option names it, and a missing name or swapped order prints the line to run |
+| 15 | ValidationFailed | Missing dependencies, invalid `--force` value, an unknown option, schema mismatch, contradictory flags, a `settings` target that is neither a role nor a URL, a scripted `settings toggle`/`set` write with no component name, a settings file `${NAME}` whose variable is unset, or a managed `deploy` target still holding a staged upgrade | Read the error; for `${NAME}`, set the variables it names; a staged upgrade prints the `pac` command for each fix, so check Solution history in the target before running either; a flag conflict names both flags, an unknown option names it, and a missing name or swapped order prints the line to run |
 | 16 | Timeout | PAC CLI 60-minute limit exceeded | Retry; check environment health |
 | 17 | ForceRequired | Destructive operation needs explicit confirmation, including a declined confirmation prompt (e.g. `deploy`'s first-import prompt, `provision`'s overwrite prompt) | Add the `--force <specifier>` the message names |
 | 18 | PartialSuccess | `deploy` imported but some orphan cleanup failed, `settings apply` couldn't write some components, a `settings capture` sweep couldn't reach an environment, or `pull --tidy-connrefs` stopped part way (nothing exported) | One failure and every failure share this code — read the printed counts. Fix what the output names and re-run; both commands are safe to repeat |
