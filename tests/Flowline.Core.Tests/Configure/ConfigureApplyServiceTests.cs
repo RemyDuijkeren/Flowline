@@ -626,4 +626,21 @@ public class ConfigureApplyServiceTests
         writes.Should().BeEmpty();
         outcome.Ownership!.Reassigned.Should().Be(2);
     }
+
+    [Fact]
+    public async Task Apply_CancelledAfterAReassignment_ReportsItWithTheNewOwner()
+    {
+        var (service, writes) = OwnerService();
+        var first = Owned(ConfigurableComponentKind.CloudFlow, "a", true);
+        var second = Owned(ConfigurableComponentKind.CloudFlow, "b", true);
+        service.When(s => s.UpdateAsync(Arg.Is<Entity>(e => e.Id == second.Id), Arg.Any<CancellationToken>()))
+            .Do(_ => throw new OperationCanceledException());
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service,
+            DocumentWith("""{ "ProcessOwner": "svc@contoso.com" }"""),
+            new SolutionInventory([first, second]), RunMode.Normal, CancellationToken.None);
+
+        outcome.ExitCode.Should().Be(ExitCode.Cancelled);
+        outcome.Ownership!.Reassignments.Should().ContainSingle().Which.ToOwner.Should().Be("Service Flows");
+    }
 }

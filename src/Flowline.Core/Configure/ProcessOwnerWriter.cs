@@ -21,12 +21,14 @@ public enum OwnerProblem
 /// <summary>One process given a new owner, or the attempt to.</summary>
 /// <param name="FromOwner">Who owned it before, by name.</param>
 /// <param name="Detail">Why, for a failure; <c>"would change"</c> for a dry run.</param>
+/// <param name="ToOwner">Who it was given to, by name. Carried here so an interrupted run can still say.</param>
 public sealed record Reassignment(
     ConfigurableComponentKind Kind,
     string Name,
     string FromOwner,
     ComponentOutcomeKind Outcome,
-    string? Detail = null);
+    string? Detail = null,
+    string? ToOwner = null);
 
 /// <summary>What the owner tier of one apply did.</summary>
 /// <param name="Declared">The owner the file declares, or <c>null</c> when it declares none.</param>
@@ -124,16 +126,18 @@ public static class ProcessOwnerWriter
 
             if (mode.IsReportOnly())
             {
-                reassignments.Add(new Reassignment(process.Kind, process.Name, from, ComponentOutcomeKind.Applied, "would change"));
+                reassignments.Add(new Reassignment(process.Kind, process.Name, from, ComponentOutcomeKind.Applied, "would change", resolved.Name));
                 continue;
             }
 
+            // Left off for the state tier only when that tier will find this exact workflow. A declared name
+            // two workflows share is skipped there as ambiguous, and both would stay off.
             var named = document.StateSection(process.Kind)?
-                .Any(e => string.Equals(e.Name, process.Name, StringComparison.OrdinalIgnoreCase)) ?? false;
+                .Any(e => inventory.Match(process.Kind, e.Name).Component?.Id == process.Id) ?? false;
             var turnOff = process.Kind == ConfigurableComponentKind.Workflow && process.Enabled == true;
 
             var (outcome, ownerChanged, isOff) = await ReassignAsync(
-                    service, process, resolved, from, turnOff, turnBackOn: turnOff && !named, ct)
+                    service, process, resolved, from, turnOff, turnBackOn: turnOff && !named, reassignments, ct)
                 .ConfigureAwait(false);
             reassignments.Add(outcome);
 
@@ -151,15 +155,41 @@ public static class ProcessOwnerWriter
     }
 
     /// <returns>The reassignment, whether the owner changed, and whether the workflow ended off.</returns>
+    /// <param name="reassignments">Where an interrupted reassignment is recorded before the interruption rethrows.</param>
     static async Task<(Reassignment Outcome, bool OwnerChanged, bool LeftOff)> ReassignAsync(
         IOrganizationServiceAsync2 service, InventoryComponent process, OwnerPrincipal owner, string from,
-        bool turnOff, bool turnBackOn, CancellationToken ct)
+        bool turnOff, bool turnBackOn, List<Reassignment> reassignments, CancellationToken ct)
     {
-        Reassignment Failed(string detail) => new(process.Kind, process.Name, from, ComponentOutcomeKind.Failed, detail);
+        Reassignment Failed(string detail) => new(process.Kind, process.Name, from, ComponentOutcomeKind.Failed, detail, owner.Name);
 
         if (turnOff && await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, false)!, ct).ConfigureAwait(false) is { } offFault)
             return (Failed($"Couldn't turn '{process.Name}' off to reassign it (error 0x{offFault:X8}). It's unchanged."), false, false);
 
+        try
+        {
+            return await ReassignTurnedOffAsync(service, process, owner, from, turnOff, turnBackOn, Failed, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (turnOff && ex is not FaultException<OrganizationServiceFault>)
+        {
+            // Cancelled or cut off between the off write and the end: the state tier won't run after this, so
+            // the workflow goes back on here whatever the file declares. Bounded, and on its own token, because
+            // the run's token may be the reason we are here.
+            using var restore = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            int? restoreFault;
+            try { restoreFault = await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, true)!, restore.Token).ConfigureAwait(false); }
+            catch (Exception) { restoreFault = -1; }
+
+            reassignments.Add(Failed(restoreFault is null
+                ? $"Interrupted while reassigning '{process.Name}'. It was turned back on; re-run to reassign it."
+                : $"Interrupted while reassigning '{process.Name}', and Flowline couldn't turn it back on. It's off until you turn it on."));
+            throw;
+        }
+    }
+
+    static async Task<(Reassignment Outcome, bool OwnerChanged, bool LeftOff)> ReassignTurnedOffAsync(
+        IOrganizationServiceAsync2 service, InventoryComponent process, OwnerPrincipal owner, string from,
+        bool turnOff, bool turnBackOn, Func<string, Reassignment> Failed, CancellationToken ct)
+    {
         var ownerUpdate = new Entity("workflow", process.Id)
         {
             ["ownerid"] = new EntityReference(owner.IsTeam ? "team" : "systemuser", owner.Id),
@@ -172,6 +202,8 @@ public static class ProcessOwnerWriter
             var backOn = !turnOff
                 || await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, true)!, ct).ConfigureAwait(false) is null;
 
+            var stillOff = backOn ? "" : " It's also off: Flowline couldn't turn it back on, so turn it on in the maker portal.";
+
             return (Failed(ownerFault switch
             {
                 PrivilegeDenied =>
@@ -180,7 +212,7 @@ public static class ProcessOwnerWriter
                 PrincipalPrivilegeDenied =>
                     $"Couldn't reassign '{process.Name}': {owner.Name} has no security role that lets it own processes. Give it one, then re-run.",
                 _ => $"Dataverse refused to reassign '{process.Name}' (error 0x{ownerFault:X8}).",
-            }), false, !backOn);
+            } + stillOff), false, !backOn);
         }
 
         if (turnBackOn && await TryAsync(service, ComponentStateWriter.BuildStateUpdate(process, true)!, ct).ConfigureAwait(false) is { } onFault)
@@ -190,7 +222,7 @@ public static class ProcessOwnerWriter
                 : $"Reassigned, but couldn't turn '{process.Name}' back on (error 0x{onFault:X8}). It's off until you turn it on."),
                 true, true);
 
-        return (new Reassignment(process.Kind, process.Name, from, ComponentOutcomeKind.Applied), true, turnOff && !turnBackOn);
+        return (new Reassignment(process.Kind, process.Name, from, ComponentOutcomeKind.Applied, ToOwner: owner.Name), true, turnOff && !turnBackOn);
     }
 
     /// <summary>Writes one update, returning the fault's error code instead of throwing.</summary>

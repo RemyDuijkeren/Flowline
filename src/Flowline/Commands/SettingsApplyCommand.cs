@@ -170,7 +170,6 @@ public class SettingsApplyCommand(
         else if (ownership.Problem == OwnerProblem.Disabled)
             Console.Error(SettingsSupport.BuildOwnerDisabledLine(ownership.Owner!.Name));
 
-        var to = ownership.Owner?.Name ?? "";
         foreach (var reassignment in ownership.Reassignments)
         {
             if (reassignment.Outcome == ComponentOutcomeKind.Failed)
@@ -179,7 +178,8 @@ public class SettingsApplyCommand(
                 continue;
             }
 
-            var line = SettingsSupport.BuildReassignedLine(reassignment.Name, reassignment.FromOwner, to, mode.IsReportOnly());
+            var line = SettingsSupport.BuildReassignedLine(reassignment.Name, reassignment.FromOwner,
+                reassignment.ToOwner ?? ownership.Owner?.Name ?? "", mode.IsReportOnly());
             if (mode.IsReportOnly()) Console.Info(line);
             else Console.Ok(line);
         }

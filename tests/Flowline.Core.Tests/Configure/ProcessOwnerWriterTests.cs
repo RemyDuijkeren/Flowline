@@ -21,6 +21,7 @@ public class ProcessOwnerWriterTests
     {
         public readonly List<(Guid Id, string Write)> Writes = [];
         public Func<Guid, string, bool> Faults = (_, _) => false;
+        public Func<Guid, string, bool> Interrupts = (_, _) => false;
         public int FaultCode = unchecked((int)0x80040220);
 
         public IEnumerable<string> For(Guid id) => Writes.Where(w => w.Id == id).Select(w => w.Write);
@@ -54,6 +55,8 @@ public class ProcessOwnerWriterTests
                 var entity = call.Arg<Entity>();
                 var write = entity.Contains("ownerid") ? "owner"
                     : entity.GetAttributeValue<OptionSetValue>("statecode").Value == 1 ? "on" : "off";
+                if (recorder.Interrupts(entity.Id, write))
+                    throw new OperationCanceledException();
                 if (recorder.Faults(entity.Id, write))
                     throw new FaultException<OrganizationServiceFault>(new OrganizationServiceFault { ErrorCode = recorder.FaultCode }, "denied");
                 recorder.Writes.Add((entity.Id, write));
@@ -92,7 +95,7 @@ public class ProcessOwnerWriterTests
 
         recorder.For(flow.Id).Should().Equal("owner");
         result.Outcome!.Reassignments.Should().ContainSingle()
-            .Which.Should().Be(new Reassignment(ConfigurableComponentKind.CloudFlow, "order_processing", "Old Owner", ComponentOutcomeKind.Applied));
+            .Which.Should().Be(new Reassignment(ConfigurableComponentKind.CloudFlow, "order_processing", "Old Owner", ComponentOutcomeKind.Applied, ToOwner: "Service Flows"));
     }
 
     // ── Classic workflows: off, owner, on ────────────────────────────────────
@@ -285,5 +288,82 @@ public class ProcessOwnerWriterTests
 
         result.Outcome.Should().BeNull();
         await service.DidNotReceiveWithAnyArgs().RetrieveMultipleAsync(default(QueryBase)!, default);
+    }
+
+    // ── Classic workflows that must not stay off ─────────────────────────────
+
+    // The state tier skips a name two workflows share, so leaving them off for it would leave them off.
+    [Fact]
+    public async Task ActiveWorkflows_SharingADeclaredName_AreTurnedBackOnHere()
+    {
+        var (service, recorder) = Service();
+        var first = Workflow("approve_order");
+        var second = Workflow("approve_order");
+
+        var result = await Apply(service, Doc(""", "Workflows": { "approve_order": true }"""), RunMode.Normal, first, second);
+
+        recorder.For(first.Id).Should().Equal("off", "owner", "on");
+        recorder.For(second.Id).Should().Equal("off", "owner", "on");
+        result.Inventory.Components.Should().OnlyContain(c => c.Enabled == true);
+    }
+
+    [Fact]
+    public async Task InterruptedAfterTurningOff_TurnsItBackOnRecordsItAndRethrows()
+    {
+        var (service, recorder) = Service();
+        var workflow = Workflow("approve_order");
+        recorder.Interrupts = (_, write) => write == "owner";
+        var reassignments = new List<Reassignment>();
+
+        var act = () => ProcessOwnerWriter.ApplyAsync(service, Doc(), new SolutionInventory([workflow]), RunMode.Normal,
+            reassignments, CancellationToken.None);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        recorder.For(workflow.Id).Should().Equal("off", "on");
+        reassignments.Should().ContainSingle().Which.Detail.Should().Contain("turned back on");
+    }
+
+    [Fact]
+    public async Task InterruptedAndRestoreFails_SaysItIsOff()
+    {
+        var (service, recorder) = Service();
+        var workflow = Workflow("approve_order");
+        recorder.Interrupts = (_, write) => write == "owner";
+        recorder.Faults = (_, write) => write == "on";
+        var reassignments = new List<Reassignment>();
+
+        var act = () => ProcessOwnerWriter.ApplyAsync(service, Doc(), new SolutionInventory([workflow]), RunMode.Normal,
+            reassignments, CancellationToken.None);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        reassignments.Should().ContainSingle().Which.Detail.Should().Contain("It's off");
+    }
+
+    [Fact]
+    public async Task OwnerWriteAndTurningBackOnBothFail_DetailSaysItIsOff()
+    {
+        var (service, recorder) = Service();
+        var workflow = Workflow("approve_order");
+        recorder.Faults = (_, write) => write is "owner" or "on";
+
+        var result = await Apply(service, Doc(), RunMode.Normal, workflow);
+
+        recorder.For(workflow.Id).Should().Equal("off");
+        result.Outcome!.Reassignments.Should().ContainSingle().Which.Detail.Should().Contain("also off");
+        result.Inventory.Components.Should().ContainSingle().Which.Enabled.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task TurningOffFails_NothingElseIsWritten()
+    {
+        var (service, recorder) = Service();
+        var workflow = Workflow("approve_order");
+        recorder.Faults = (_, write) => write == "off";
+
+        var result = await Apply(service, Doc(), RunMode.Normal, workflow);
+
+        recorder.Writes.Should().BeEmpty();
+        result.Outcome!.Reassignments.Should().ContainSingle().Which.Outcome.Should().Be(ComponentOutcomeKind.Failed);
+        result.Inventory.Components.Should().ContainSingle().Which.Enabled.Should().BeTrue();
     }
 }

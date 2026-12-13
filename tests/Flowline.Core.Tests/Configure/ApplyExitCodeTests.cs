@@ -130,4 +130,14 @@ public class ApplyExitCodeTests
         (Result(Outcome(ComponentOutcomeKind.Applied)) with { Ownership = ownership }).SummaryLine()
             .Should().Be("1 applied, 0 unchanged, 0 skipped, 1 failed, 0 undeclared, 1 reassigned");
     }
+
+    [Fact]
+    public void EverythingSkippedButAProcessReassigned_IsSuccess()
+    {
+        var ownership = new OwnershipOutcome(ProcessOwner.TryParse("svc@contoso.com"), null, OwnerProblem.None,
+            [new Reassignment(ConfigurableComponentKind.CloudFlow, "a", "Alice", ComponentOutcomeKind.Applied)], []);
+
+        (Result(Outcome(ComponentOutcomeKind.Skipped)) with { Ownership = ownership })
+            .ExitCode.Should().Be(ExitCode.Success);
+    }
 }
