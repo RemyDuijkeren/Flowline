@@ -37,7 +37,6 @@ public static class SettingsEvidence
             {
                 var name = entry["LogicalName"]?.GetValue<string>();
                 var id = entry["ConnectionId"]?.GetValue<string>();
-                // A reference names a variable, not a connection, so it says no more than an empty id.
                 if (!string.IsNullOrWhiteSpace(name) && !string.IsNullOrWhiteSpace(id)
                     && !SettingsValueReferences.HasReference(id))
                     ids[name] = id;

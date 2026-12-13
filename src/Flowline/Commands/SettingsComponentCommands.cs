@@ -359,9 +359,9 @@ public abstract class SettingsComponentCommandBase<TSettings>(
 
         // A referenced value lives in a variable, not in the file. Rewriting the entry would commit the very
         // value the reference keeps out of it, so the run says where the value comes from and offers nothing.
-        if (writtenValue is not null
-            && SettingsFileDeclaration.DeclaredValue(document, kind, name) is { } declared
-            && SettingsValueReferences.HasReference(declared))
+        var declaredValue = writtenValue is not null ? SettingsFileDeclaration.DeclaredValue(document, kind, name) : null;
+
+        if (declaredValue is { } declared && SettingsValueReferences.HasReference(declared))
         {
             if (SettingsValueReferences.ResolveFromEnvironment(declared, Environment.GetEnvironmentVariable) != writtenValue)
                 Console.Warning(
@@ -373,7 +373,7 @@ public abstract class SettingsComponentCommandBase<TSettings>(
         }
 
         var declares = writtenValue is not null
-            ? SettingsFileDeclaration.DeclaredValue(document, kind, name) is { Length: > 0 }
+            ? declaredValue is { Length: > 0 }
             : SettingsFileDeclaration.DeclaredState(document, kind, name) is not null;
 
         if (!ConfigureApplyService.WouldOverride(document, kind, name, writtenEnabled, writtenValue))

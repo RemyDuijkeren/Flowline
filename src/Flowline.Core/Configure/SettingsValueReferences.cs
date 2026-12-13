@@ -17,14 +17,14 @@ namespace Flowline.Core.Configure;
 public static partial class SettingsValueReferences
 {
     /// <summary>The fields where a reference is allowed. Everything else in the file is applied as written.</summary>
+    /// <remarks>The same pairs as <see cref="SettingsFileDeclaration"/> maps for the two value kinds.</remarks>
     static readonly (string Section, string NameProperty, string ValueProperty)[] InjectableFields =
     [
         (SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value"),
         (SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId"),
     ];
 
-    // Body without its closing brace runs to the end of the text, which is how an unclosed reference shows.
-    [GeneratedRegex(@"\$\{(?<body>[^}]*)(?<close>\})?")]
+    [GeneratedRegex(@"\$\{(?<body>[^}]*)(?<closingBrace>\})?")]
     private static partial Regex ReferencePattern();
 
     [GeneratedRegex(@"^[A-Za-z_][A-Za-z0-9_]*$")]
@@ -36,16 +36,18 @@ public static partial class SettingsValueReferences
     /// <summary>The variable names a value refers to, distinct, in the order they appear.</summary>
     public static IReadOnlyList<string> NamesIn(string value) =>
         ReferencePattern().Matches(value)
-            .Where(m => m.Groups["close"].Success && NamePattern().IsMatch(m.Groups["body"].Value))
+            .Where(IsReadable)
             .Select(m => m.Groups["body"].Value)
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-    static bool IsUnreadable(string value) =>
-        ReferencePattern().Matches(value).Any(m => !m.Groups["close"].Success || !NamePattern().IsMatch(m.Groups["body"].Value));
+    static bool IsReadable(Match reference) =>
+        reference.Groups["closingBrace"].Success && NamePattern().IsMatch(reference.Groups["body"].Value);
+
+    static bool IsUnreadable(string value) => ReferencePattern().Matches(value).Any(m => !IsReadable(m));
 
     /// <summary>Replaces every reference in one value, given a value for each name it uses.</summary>
-    public static string Substitute(string value, IReadOnlyDictionary<string, string> values) =>
+    static string Substitute(string value, IReadOnlyDictionary<string, string> values) =>
         ReferencePattern().Replace(value, m => values[m.Groups["body"].Value]);
 
     /// <summary>
