@@ -91,6 +91,11 @@ routine post-deploy step.
    exits 15 before anything is applied, and the error names each one. A variable of type Secret is still
    skipped whatever the file holds; it is set in the maker portal.
 
+   `"ProcessOwner": "<upn-or-application-id>"` in the file makes `settings apply` reassign every cloud flow
+   and classic workflow to that user or application user, so flows survive their maker leaving. `capture`
+   never writes it; add it by hand. An owner missing from or disabled in the environment reassigns nothing
+   and exits 18. Flowline's identity needs the Change Owner privilege on processes.
+
    To change a single component without the file, use `flowline settings toggle <env> <name> --on|--off`
    or `flowline settings set <env> <name> --value <v>`. The environment comes first: a first argument
    that is neither a role nor a URL exits 15 before anything is read, and when the two were
