@@ -53,7 +53,7 @@ public class SettingsApplyCommand(
             SettingsFileReader.Read(location.Path), Environment.GetEnvironmentVariable,
             IsInteractive() ? AskForValue : null);
 
-        var fileName = ConsolePath.FormatRelativePath(location.Path, RootFolder);
+        var fileName = ConsolePath.FormatRelativePath(location.Path, RootFolder, markup: false);
         ConfigureApplyService.ValidateDeclaredValues(document, fileName);
 
         var solutionName = await ResolveSolutionNameAsync(settings, standalone, null, env, cancellationToken);
