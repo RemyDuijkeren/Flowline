@@ -445,4 +445,46 @@ public class SettingsFileReaderTests
     {
         SettingsFileReader.HasComments(json).Should().BeTrue();
     }
+
+    [Fact]
+    public void Save_OverFileWithComments_ReportsTheCommentsWereDropped()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"flowline-save-{Guid.NewGuid():N}", "settings.json");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{\n  // keep me\n  \"Other\": 1\n}");
+
+            var droppedComments = SettingsFileReader.Save(SettingsFileReader.Read(path), path);
+
+            droppedComments.Should().BeTrue();
+            File.ReadAllText(path).Should().NotContain("keep me");
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(path)!, recursive: true); }
+    }
+
+    [Fact]
+    public void Save_OverFileWithoutComments_ReportsNothing()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"flowline-save-{Guid.NewGuid():N}", "settings.json");
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{\n  \"Other\": \"// not a comment\"\n}");
+
+            SettingsFileReader.Save(SettingsFileReader.Read(path), path).Should().BeFalse();
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(path)!, recursive: true); }
+    }
+
+    [Fact]
+    public void Save_FirstWriteOfNewFile_ReportsNothing()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"flowline-save-{Guid.NewGuid():N}", "sub", "settings.json");
+        try
+        {
+            SettingsFileReader.Save(SettingsFileReader.Parse("{}"), path).Should().BeFalse();
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(path)!)!, recursive: true); }
+    }
 }

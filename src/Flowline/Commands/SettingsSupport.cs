@@ -341,6 +341,10 @@ public static class SettingsSupport
         _ => "shared fallback",
     };
 
+    /// <summary>The line after a rewrite of a settings file that had comments: Flowline keeps none on write.</summary>
+    public static string BuildCommentsDroppedLine(string display) =>
+        $"Comments in {Markup.Escape(display)} weren't kept.";
+
     /// <summary>One process given the declared owner, or that a dry run would give it.</summary>
     public static string BuildReassignedLine(string name, string from, string to, bool dryRun) =>
         dryRun

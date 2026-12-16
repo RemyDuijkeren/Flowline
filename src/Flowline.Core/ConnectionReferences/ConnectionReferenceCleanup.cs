@@ -171,7 +171,10 @@ public static class ConnectionReferenceCleanup
         try
         {
             var changed = SettingsEntryRemover.Remove(settingsFolder, references.Select(r => r.LogicalName));
-            return new CleanupOutcome("settings", "settings files", CleanupStatus.Done, $"{changed.Count} {(changed.Count == 1 ? "file" : "files")} changed");
+            return new CleanupOutcome("settings", "settings files", CleanupStatus.Done, $"{changed.Count} {(changed.Count == 1 ? "file" : "files")} changed" +
+                (changed.Any(c => c.CommentsDropped)
+                    ? $"; comments weren't kept in {string.Join(", ", changed.Where(c => c.CommentsDropped).Select(c => Path.GetFileName(c.Path)))}"
+                    : ""));
         }
         catch (FlowlineException ex)
         {

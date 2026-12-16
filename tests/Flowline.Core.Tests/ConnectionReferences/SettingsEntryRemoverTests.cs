@@ -1,4 +1,4 @@
-using FluentAssertions;
+﻿using FluentAssertions;
 using Flowline.Core.Configure;
 using Flowline.Core.ConnectionReferences;
 using Xunit;
@@ -157,5 +157,17 @@ public sealed class SettingsEntryRemoverTests : IDisposable
         var act = () => SettingsEntryRemover.Remove(_folder, ["cr123_x"]);
 
         act.Should().Throw<FlowlineException>().Which.ExitCode.Should().Be(ExitCode.ConfigInvalid);
+    }
+
+    [Fact]
+    public void ReportsWhichRewrittenFilesLostComments()
+    {
+        var plain = Put("deploymentSettings.test.json", File3("\n"));
+        var commented = Put("deploymentSettings.dev.json", "// team note\n" + File3("\n"));
+
+        var result = SettingsEntryRemover.Remove(_folder, ["cr123_sharedoffice365_b2"]);
+
+        result.Single(r => r.Path == commented).CommentsDropped.Should().BeTrue();
+        result.Single(r => r.Path == plain).CommentsDropped.Should().BeFalse();
     }
 }

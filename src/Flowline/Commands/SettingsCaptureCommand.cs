@@ -314,8 +314,10 @@ public class SettingsCaptureCommand(
             return;
         }
 
-        SettingsFileReader.Save(document, path);
+        var commentsDropped = SettingsFileReader.Save(document, path);
         Console.Ok($"Filled in {filled} of {gaps.Count} in {Markup.Escape(display)}");
+        if (commentsDropped)
+            Console.Info(SettingsSupport.BuildCommentsDroppedLine(display));
     }
 
     static EnvironmentRole? ParseFileRole(string? role) =>
@@ -383,7 +385,8 @@ public class SettingsCaptureCommand(
                 return (int)ExitCode.Success;
             }
 
-            SettingsFileReader.Save(result.Document, location.Path);
+            if (SettingsFileReader.Save(result.Document, location.Path))
+                Console.Info(SettingsSupport.BuildCommentsDroppedLine(display));
 
             // Saved before the fill, not after: the capture is the part that cannot be retyped, and a
             // session abandoned halfway through the questions must not cost it. The fill saves again.

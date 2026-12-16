@@ -186,9 +186,14 @@ public static class SettingsFileReader
     /// <c>MsBuildSolutionWriter.ReplaceFileAsync</c>. A pull overwrites a file the team has committed and
     /// filled in by hand, so a write that failed halfway would destroy work no re-run can reconstruct.
     /// The move leaves the previous file intact until the replacement is complete on disk.
+    ///
+    /// Returns true when the file it replaced had comments, which the rewrite drops. Flowline keeps no
+    /// comments on write, so the caller tells the user. A file that is new, or unreadable as text, has none.
     /// </remarks>
-    public static void Save(SettingsDocument document, string path)
+    public static bool Save(SettingsDocument document, string path)
     {
+        var droppedComments = File.Exists(path) && HasComments(File.ReadAllText(path));
+
         var folder = Path.GetDirectoryName(path);
         if (!string.IsNullOrEmpty(folder))
             Directory.CreateDirectory(folder);
@@ -198,6 +203,7 @@ public static class SettingsFileReader
         {
             File.WriteAllText(temp, Write(document));
             File.Move(temp, path, overwrite: true);
+            return droppedComments;
         }
         catch
         {
