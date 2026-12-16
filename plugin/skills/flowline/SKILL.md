@@ -91,6 +91,11 @@ routine post-deploy step.
    exits 15 before anything is applied, and the error names each one. A variable of type Secret is still
    skipped whatever the file holds; it is set in the maker portal.
 
+   `settings apply` follows pac's rules: an empty or missing `Value` exits 11 before connecting, and a
+   variable or connection reference the solution doesn't hold exits 15 before any write. Delete an entry to
+   leave its component alone; `"Value": null` removes the value so the default applies. `${NAME}` and
+   `null` are Flowline's only; don't hand such a file to `pac solution import`.
+
    `"ProcessOwner": "<upn-or-application-id>"` in the file makes `settings apply` reassign every cloud flow
    and classic workflow to that user or application user, so flows survive their maker leaving. `capture`
    never writes it; add it by hand. An owner missing from or disabled in the environment reassigns nothing

@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking:** `settings apply` follows pac's rules for environment variables and connection references. A variable with an empty or missing `Value` stops the run with exit 11 before it connects, naming the file and every entry; it used to be skipped. A variable or connection reference the solution doesn't hold stops it with exit 15 before anything is written. `--dry-run` stops the same way. A `Value` of `" "` is written as given. An empty `ConnectionId` is still left alone, and the run now warns about it. Delete an entry to leave its component as it is.
+- `"Value": null` in a settings file removes the variable's current value, so its default applies. `--dry-run` reports it as would clear. pac rejects `null`, so apply such a file through `flowline settings apply`.
+- `capture` writes an empty `Value` for a secret stored in Dataverse, as `pac solution create-settings` does, instead of `<set-this-secret>`. `settings apply` no longer recognizes `<set-this-secret>`; a secret stored in Dataverse is still skipped whatever the file holds. Guided fill no longer asks for secrets, nor for a value set to `null`.
+- `capture` and `pull` remove a variable or connection reference that left the solution from the settings file and name it, as `pac solution create-settings` does. Entries in the state sections are still kept.
+- Settings files can hold `//` and `/* */` comments. A command that rewrites the file drops them and says so.
 - `deploy` packs first, with the same checks as `pack`, before it contacts any environment. A `dev` target is still refused first, before any of those checks. A dirty tree, drift or pack failure now shows before the environment check, and a deploy refused later leaves its zip in `artifacts/`. A `--path` zip has its solution name and managed flag checked before the environment check too. A single failure keeps its exit code; when a run has several, the first in the new order decides it.
 - `deploy` prints one line naming the zip it imports and where it came from: the commit it was packed from, `--path`, or standalone. The separate standalone identity note is gone from `deploy`.
 - `deploy` now prints the same note as `pack` when a mapping file sits beside the cdsproj.
