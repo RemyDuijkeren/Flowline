@@ -18,7 +18,7 @@ execution: code
 - **Depends on:** the settings-file-follows-pac plan shipping first. Its rules are what make a file safe to hand to pac unfiltered.
 - **Open blockers:** None. One unverified assumption (first-deploy flow activation) is recorded in Dependencies / Assumptions.
 
-**Product Contract preservation.** Rewritten 2026-12-15 from the requirements-only version by session decision of the user. Changed: R1 (pac gets the whole file *and* the full apply runs afterwards, not "PAC-native sections to pac, Flowline-owned after"), R5 (the apply after pac is a verification pass, not a separate run). Added: R6-R11, AE4-AE7. Both former Outstanding Questions are resolved in Key Decisions. AE1-AE3 kept, AE1 reworded.
+**Product Contract preservation.** Rewritten 2026-12-15 from the requirements-only version by session decision of the user. Changed: R1 (pac gets the whole file *and* the full apply runs afterwards, not "PAC-native sections to pac, Flowline-owned after"), R5 (the apply after pac is a verification pass, not a separate run). Added: R6-R12, AE4-AE8. Both former Outstanding Questions are resolved in Key Decisions. AE1-AE3 kept, AE1 reworded.
 
 ---
 
@@ -35,7 +35,7 @@ A pipeline that deploys and then configures runs two commands against the same t
 ### Key Decisions
 
 - **Both pac and apply, not one of them.** pac gets the file during import; the full apply runs afterwards. User decision: every deploy proves the file works with plain pac. The apply pass then sets what pac never reads (owner, state) and confirms what pac set.
-- **The whole file goes to pac, unfiltered except for `${NAME}` resolution.** The strict-file plan makes apply refuse everything pac refuses, so a file that passes validation is one pac accepts. No entries are dropped.
+- **The whole file goes to pac, unfiltered except for `${NAME}` resolution and `null` values.** An environment variable with `"Value": null` means clear (strict-file plan R12); pac rejects `null` (c15), so pac's copy leaves that entry out and the apply after the import clears the value. Session decision by the user, 2026-12-16. The strict-file plan makes apply refuse everything pac refuses, so a file that passes validation is one pac accepts. No entries are dropped.
 - **A resolved temp file with secrets on local disk is acceptable.** User decision: plain pac use needs the same. It is owner-only and deleted in a `finally`.
 - **Opt-in flag.** Auto-applying a file whenever one exists for the target is out of scope.
 - **The apply runs as an `IPostDeployService`, not inline.** Deploy's exit code comes only from `ResolvePostImportExitCode` (`src/Flowline/Commands/DeployCommand.cs:621`); inline code would bypass it.
@@ -55,6 +55,7 @@ A pipeline that deploys and then configures runs two commands against the same t
 - R9. Dropped 2026-12-16 by user decision: when the import fails, deploy shows pac's own message and exit 13; it does not query the import job. The user looks up details in the maker portal's solution import history.
 - R10. An empty `ConnectionId` produces apply's warning (strict-file plan R4); it does not fail the deploy.
 - R11. `--dry-run` with the flag validates and previews as described in Key Decisions; it never writes the temp file or calls pac.
+- R12. An environment variable with `"Value": null` is left out of the copy pac receives. The settings apply after the import clears its value (strict-file plan R12).
 
 ### Acceptance Examples
 
@@ -65,6 +66,7 @@ A pipeline that deploys and then configures runs two commands against the same t
 - AE5. A file declaring a variable the package doesn't contain: exit 15 before backup and import. A variable the package adds that the target doesn't have yet: accepted. Covers R6.
 - AE6. A file with `${API_KEY}` and `API_KEY` set: pac receives the value, and the temp file is gone after the run, including after a forced pac failure. Covers R7.
 - AE7. `deploy test --dry-run --settings-file <path>`: exit 0, apply preview printed, no temp file, no pac call. Covers R11.
+- AE8. A file with `"Value": null` for a variable that has a value in the target: pac's copy has no entry for it, the import succeeds, and the post-import apply removes the value. Covers R12.
 
 ### Scope Boundaries
 
@@ -131,8 +133,8 @@ Not verified:
 ### U3. Temp file
 
 - **Files:** `DeployCommand.cs`.
-- **Change:** R7. Create the folder with `Directory.CreateTempSubdirectory` as deploy already does (`DeployCommand.cs:324`), and the file with Unix mode 0600 at creation where supported.
-- **Tests:** AE6 (temp file removed after success, failure and cancellation).
+- **Change:** R7, R12. Write pac's copy without `null` entries. Create the folder with `Directory.CreateTempSubdirectory` as deploy already does (`DeployCommand.cs:324`), and the file with Unix mode 0600 at creation where supported.
+- **Tests:** AE6 (temp file removed after success, failure and cancellation); pac's copy has no `null` entry (R12).
 
 ### U4. Dropped
 
@@ -153,6 +155,7 @@ Import job error surfacing was dropped with R9.
 ### U7. Documentation
 
 - **Files:** `../Flowline.wiki/08-Deploy.md` (the "Applying settings after a deploy" section gains the flag), `../Flowline.wiki/09-Settings.md`, `CHANGELOG.md`, `Program.cs` examples, `plugin/skills/` sweep per `docs/solutions/conventions/cli-surface-change-doc-sweep.md`.
+- **Change:** move the wiki's Planned Features entry "Settings file on deploy, and clearing a value" into `08-Deploy.md` and `09-Settings.md`, keeping its table of the two values deploy replaces before pac sees the file, and delete the entry.
 
 ## Verification Contract
 
@@ -166,7 +169,7 @@ Import job error surfacing was dropped with R9.
 
 ## Definition of Done
 
-- R1-R11 covered by tests; AE1-AE7 pass.
+- R1-R12 covered by tests; AE1-AE8 pass.
 - Wiki, CHANGELOG, help examples and plugin skills updated; literal search for `--settings-file` across them done.
 - CLI messages reviewed against `docs/tone-of-voice.md`.
 - Final report lists what was verified live and what was not.
