@@ -14,7 +14,8 @@ public class SettingsFileGapsTests
           "EnvironmentVariables": [
             { "SchemaName": "contoso_ApiUrl", "Value": "" },
             { "SchemaName": "contoso_Region", "Value": "west" },
-            { "SchemaName": "contoso_ApiKey", "Value": "<set-this-secret>" }
+            { "SchemaName": "contoso_ApiKey", "TypeId": 100000005, "Value": "" },
+            { "SchemaName": "contoso_Cleared", "Value": null }
           ],
           "ConnectionReferences": [
             {
@@ -45,10 +46,18 @@ public class SettingsFileGapsTests
     // Prompting for a secret would take one typed at a terminal and put it in a file the team commits.
     // The capture already warns about these; the fill leaves them alone.
     [Fact]
-    public void Find_TreatsASecretPlaceholderAsFilledIn()
+    public void Find_SkipsASecretEntry()
     {
         SettingsFileGaps.Find(Parse(FileWithBlanks))
             .Should().NotContain(g => g.Name == "contoso_ApiKey");
+    }
+
+    // A null Value is a declared clear, not something left unfilled.
+    [Fact]
+    public void Find_SkipsAnEntryDeclaredNull()
+    {
+        SettingsFileGaps.Find(Parse(FileWithBlanks))
+            .Should().NotContain(g => g.Name == "contoso_Cleared");
     }
 
     // The connector is what narrows the environment's connections to the ones that could bind, so it has

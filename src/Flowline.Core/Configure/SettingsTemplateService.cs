@@ -71,11 +71,18 @@ public static class SettingsTemplateService
             var name = entry[nameProperty]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            var declared = SettingsSectionEntries.ExistingValue(existing, section, nameProperty, name, valueProperty);
-            if (!string.IsNullOrWhiteSpace(declared))
+            if (section == SettingsSectionEntries.EnvironmentVariables)
             {
-                entry[valueProperty] = declared;
-                continue;
+                if (SettingsSectionEntries.TryCarryVariableValue(entry, existing, name)) continue;
+            }
+            else
+            {
+                var declared = SettingsSectionEntries.ExistingValue(existing, section, nameProperty, name, valueProperty);
+                if (!string.IsNullOrWhiteSpace(declared))
+                {
+                    entry[valueProperty] = declared;
+                    continue;
+                }
             }
 
             entry[valueProperty] = string.Empty;

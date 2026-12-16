@@ -64,6 +64,27 @@ internal static class SettingsSectionEntries
             .FirstOrDefault();
     }
 
+    /// <summary>
+    /// Copies the value the existing file declares for an environment variable onto <paramref name="entry"/>
+    /// when it is one worth keeping: a <c>null</c> (a declared clear) or any text but the empty string.
+    /// </summary>
+    /// <remarks>
+    /// Whitespace is a value, as pac treats it. Only an empty string or a missing entry is blank.
+    /// </remarks>
+    /// <returns><c>true</c> when the entry was set from the existing file.</returns>
+    public static bool TryCarryVariableValue(JsonObject entry, SettingsDocument? existing, string name)
+    {
+        var declared = In(existing ?? new SettingsDocument(), EnvironmentVariables)
+            .FirstOrDefault(e => string.Equals(e["SchemaName"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
+        if (declared is null) return false;
+
+        var (kind, text) = ReadValue(declared, "Value");
+        if (kind == DeclaredValueKind.Null) { entry["Value"] = null; return true; }
+        if (kind == DeclaredValueKind.Text && text != "") { entry["Value"] = text; return true; }
+
+        return false;
+    }
+
     /// <summary>Removes every entry in one section whose name matches one of <paramref name="names"/>, and returns the names removed.</summary>
     public static List<string> Remove(
         SettingsDocument document, string section, string nameProperty, IReadOnlySet<string> names)

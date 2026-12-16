@@ -366,7 +366,7 @@ public class SettingsCaptureCommand(
 
             foreach (var placeholder in result.Placeholders)
                 Console.Warning($"{Markup.Escape(placeholder)} is a secret Flowline won't read — " +
-                                $"'{ConfigurePullService.SecretPlaceholder}' was written, fill it in by hand.");
+                                "its value was left empty, fill it in by hand.");
 
             // Capture never writes an owner, so this is how a team finds out the setting exists: at the
             // moment the environment shows why it matters.

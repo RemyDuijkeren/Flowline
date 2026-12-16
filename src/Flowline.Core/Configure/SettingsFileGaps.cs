@@ -39,9 +39,9 @@ public static class SettingsFileGaps
 {
     /// <summary>Every declared entry with nothing filled in, in file order.</summary>
     /// <remarks>
-    /// A secret placeholder is deliberately not a gap. The capture writes one for a variable whose value
-    /// Flowline will not read, and prompting for it would take a secret typed at a terminal and put it in
-    /// a file the team commits. That entry keeps the warning the capture already prints.
+    /// A secret entry is deliberately not a gap. The capture writes an empty value for a variable whose
+    /// value Flowline will not read, and prompting for it would take a secret typed at a terminal and put
+    /// it in a file the team commits. That entry keeps the warning the capture already prints.
     /// </remarks>
     public static IReadOnlyList<SettingsGap> Find(SettingsDocument document)
     {
@@ -52,8 +52,11 @@ public static class SettingsFileGaps
             var name = entry["SchemaName"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            var value = entry["Value"]?.GetValue<string>();
-            if (!string.IsNullOrWhiteSpace(value)) continue;
+            // A secret is never prompted for, and a null is a declared clear rather than a gap.
+            if (entry["TypeId"]?.GetValue<int>() == ConfigurePullService.SecretType) continue;
+
+            var (kind, value) = SettingsSectionEntries.ReadValue(entry, "Value");
+            if (kind == DeclaredValueKind.Null || !string.IsNullOrWhiteSpace(value)) continue;
 
             gaps.Add(new SettingsGap(SettingsGapKind.EnvironmentVariable, name));
         }

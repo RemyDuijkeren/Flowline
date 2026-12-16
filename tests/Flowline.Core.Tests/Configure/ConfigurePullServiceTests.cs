@@ -338,6 +338,57 @@ public class ConfigurePullServiceTests
             .Which.Should().Be(new ComponentStateEntry("order_processing", true));
     }
 
+    // pac's template carries more than the value. A capture fills the value and leaves the rest as pac wrote it.
+    [Fact]
+    public async Task Build_KeepsThePacTemplateFieldsAroundTheValue()
+    {
+        var skeleton = Doc("""
+            {
+              "EnvironmentVariables": [
+                {
+                  "SchemaName": "cr123_ApiUrl",
+                  "Name": "Api url",
+                  "TypeId": 100000000,
+                  "DefaultValue": "https://default.invalid",
+                  "Description": "Where the API lives",
+                  "IsRequired": true,
+                  "Value": ""
+                }
+              ]
+            }
+            """);
+
+        var result = await new ConfigurePullService().BuildAsync(
+            Service("https://live.invalid"), skeleton, null,
+            new SolutionInventory([Variable("cr123_ApiUrl")]), CancellationToken.None);
+
+        var entry = SettingsSectionEntries.In(result.Document, SettingsSectionEntries.EnvironmentVariables).Single();
+        entry["DefaultValue"]!.GetValue<string>().Should().Be("https://default.invalid");
+        entry["TypeId"]!.GetValue<int>().Should().Be(100000000);
+        entry["IsRequired"]!.GetValue<bool>().Should().BeTrue();
+        entry["Name"]!.GetValue<string>().Should().Be("Api url");
+        entry["Description"]!.GetValue<string>().Should().Be("Where the API lives");
+        entry["Value"]!.GetValue<string>().Should().Be("https://live.invalid");
+    }
+
+    // Only an empty string or a missing entry is blank. A single space is a value, and null is a declared clear.
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public async Task Build_AWhitespaceOrNullValueInTheExistingFile_IsKeptOverTheLiveValue(string? declared)
+    {
+        var json = declared is null ? "null" : $"\"{declared}\"";
+        var existing = Doc($$"""{ "EnvironmentVariables": [ { "SchemaName": "cr123_ApiUrl", "Value": {{json}} } ] }""");
+
+        var result = await new ConfigurePullService().BuildAsync(
+            Service("https://live.invalid"), Doc(PacSkeleton), existing,
+            new SolutionInventory([Variable("cr123_ApiUrl")]), CancellationToken.None);
+
+        var entry = SettingsSectionEntries.In(result.Document, SettingsSectionEntries.EnvironmentVariables).Single();
+        SettingsSectionEntries.ReadValue(entry, "Value").Should().Be(
+            declared is null ? (DeclaredValueKind.Null, null) : (DeclaredValueKind.Text, declared));
+    }
+
     // ── Secrets (R13) ────────────────────────────────────────────────────────
 
     // A Key Vault-backed Secret stores a reference — subscription, vault, secret name — not the secret. Those
@@ -362,7 +413,7 @@ public class ConfigurePullServiceTests
     [InlineData(1)]      // Microsoft Dataverse
     [InlineData(99)]     // a store this build has never heard of
     [InlineData(null)]   // no store recorded at all
-    public async Task Build_SecretNotBackedByKeyVault_WritesAPlaceholderAndReadsNothing(int? secretStore)
+    public async Task Build_SecretNotBackedByKeyVault_WritesAnEmptyValueAndReadsNothing(int? secretStore)
     {
         var service = Service("super-secret");
         var inventory = new SolutionInventory(
@@ -375,7 +426,9 @@ public class ConfigurePullServiceTests
 
         var written = SettingsFileReader.Write(result.Document);
 
-        written.Should().Contain(ConfigurePullService.SecretPlaceholder);
+        // As pac's create-settings writes a secret: an empty Value, not a stand-in text.
+        var entry = SettingsSectionEntries.In(result.Document, SettingsSectionEntries.EnvironmentVariables).Single();
+        SettingsSectionEntries.ReadValue(entry, "Value").Should().Be((DeclaredValueKind.Text, ""));
         written.Should().NotContain("super-secret");
         result.Placeholders.Should().ContainSingle().Which.Should().Be("cr123_ApiKey");
         await service.DidNotReceive().RetrieveMultipleAsync(Arg.Any<QueryExpression>(), Arg.Any<CancellationToken>());
@@ -385,31 +438,6 @@ public class ConfigurePullServiceTests
     public void IsUnreadableSecret_OrdinaryVariable_IsReadable()
     {
         ConfigurePullService.IsUnreadableSecret(Variable("cr123_ApiUrl")).Should().BeFalse();
-    }
-
-    // The other half of R13, and the one that actually protects the environment. A fail-closed pull with a
-    // fail-open apply is the same as no protection: the placeholder is just a non-empty value, so a pull
-    // followed by an apply would overwrite the real secret with the literal text "<set-this-secret>".
-    [Fact]
-    public async Task Build_ThenApply_SecretPlaceholder_IsSkippedNotWritten()
-    {
-        var inventory = new SolutionInventory(
-            [Variable("cr123_ApiKey", ConfigurePullService.SecretType, secretStore: 1)]);
-
-        var skeleton = Doc("""{ "EnvironmentVariables": [ { "SchemaName": "cr123_ApiKey", "Value": "" } ] }""");
-
-        var pulled = await new ConfigurePullService()
-            .BuildAsync(Service("real-secret"), skeleton, null, inventory, CancellationToken.None);
-
-        var applyService = Service("real-secret");
-        var outcome = await new ConfigureApplyService().ApplyAsync(
-            applyService, pulled.Document, inventory, RunMode.Normal, CancellationToken.None);
-
-        outcome.Skipped.Should().Be(1);
-        outcome.Applied.Should().Be(0);
-        outcome.Components[0].Detail.Should().Contain("cr123_ApiKey");
-        await applyService.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
-        await applyService.DidNotReceive().CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
     }
 
     // A value typed in by hand against a variable Flowline will not manage. No care with the file would

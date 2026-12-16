@@ -48,13 +48,6 @@ public sealed class ConfigurePullService
     /// <summary><c>environmentvariabledefinition.secretstore</c> for Azure Key Vault.</summary>
     public const int KeyVaultSecretStore = 0;
 
-    /// <summary>Written in place of a secret this command refuses to read.</summary>
-    /// <remarks>
-    /// Deliberately not a plausible value: it has to fail loudly if it ever reaches an environment, rather
-    /// than binding something to an empty string that looks configured.
-    /// </remarks>
-    public const string SecretPlaceholder = "<set-this-secret>";
-
     /// <summary>Merges the PAC skeleton, the existing file, and the live environment into one document.</summary>
     public async Task<PullResult> BuildAsync(
         IOrganizationServiceAsync2 service,
@@ -108,12 +101,7 @@ public sealed class ConfigurePullService
             var name = entry["SchemaName"]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            var declared = SettingsSectionEntries.ExistingValue(existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", name, "Value");
-            if (!string.IsNullOrWhiteSpace(declared))
-            {
-                entry["Value"] = declared;
-                continue;
-            }
+            if (SettingsSectionEntries.TryCarryVariableValue(entry, existing, name)) continue;
 
             if (!SettingsSectionEntries.Declares(existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", name))
                 added.Add($"EnvironmentVariable: {name}");
@@ -131,7 +119,8 @@ public sealed class ConfigurePullService
                 // itself, so every other store — Microsoft Dataverse, and anything Microsoft adds later —
                 // is refused rather than read. The value row is never queried, so there is no window where
                 // the secret is in memory at all.
-                entry["Value"] = SecretPlaceholder;
+                // Empty, as pac's create-settings writes a secret.
+                entry["Value"] = string.Empty;
                 placeholders.Add(name);
                 continue;
             }

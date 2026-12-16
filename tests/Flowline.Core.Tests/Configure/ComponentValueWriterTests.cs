@@ -150,33 +150,6 @@ public class ComponentValueWriterTests
     }
 
     [Fact]
-    public async Task EnvironmentVariable_PlaceholderValue_IsRefused()
-    {
-        var service = ServiceReturning();
-
-        var outcome = await ComponentValueWriter.ApplyEnvironmentVariableAsync(
-            service, Variable(), ConfigurePullService.SecretPlaceholder, RunMode.Normal, CancellationToken.None);
-
-        outcome.Outcome.Should().Be(ComponentOutcomeKind.Skipped);
-        await service.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
-        await service.DidNotReceive().CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
-    }
-
-    // KTD6: both value writers carry the same two checks so the environment-variable and connection-reference
-    // paths cannot diverge, even though a connection reference never actually trips the secret check.
-    [Fact]
-    public async Task ConnectionReference_PlaceholderValue_IsRefused()
-    {
-        var service = Substitute.For<IOrganizationServiceAsync2>();
-
-        var outcome = await ComponentValueWriter.ApplyConnectionReferenceAsync(
-            service, Reference(currentConnectionId: "old"), ConfigurePullService.SecretPlaceholder, RunMode.Normal, CancellationToken.None);
-
-        outcome.Outcome.Should().Be(ComponentOutcomeKind.Skipped);
-        await service.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
-    }
-
-    [Fact]
     public async Task ConnectionReference_SameConnection_ReportsUnchanged()
     {
         var service = Substitute.For<IOrganizationServiceAsync2>();

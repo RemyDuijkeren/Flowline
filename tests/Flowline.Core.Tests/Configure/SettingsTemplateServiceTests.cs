@@ -53,6 +53,21 @@ public class SettingsTemplateServiceTests
         result.Added.Should().BeEmpty();
     }
 
+    [Theory]
+    [InlineData(" ")]
+    [InlineData(null)]
+    public void Merge_AWhitespaceOrNullValueInTheExistingFile_IsKept(string? declared)
+    {
+        var json = declared is null ? "null" : $"\"{declared}\"";
+        var existing = Doc($$"""{ "EnvironmentVariables": [ { "SchemaName": "cr123_ApiUrl", "Value": {{json}} } ] }""");
+
+        var result = SettingsTemplateService.Merge(Doc(PacSkeleton), existing);
+
+        var entry = SettingsSectionEntries.In(result.Document, SettingsSectionEntries.EnvironmentVariables).Single();
+        SettingsSectionEntries.ReadValue(entry, "Value").Should().Be(
+            declared is null ? (DeclaredValueKind.Null, null) : (DeclaredValueKind.Text, declared));
+    }
+
     // ── A key whose component left the solution is reported, not deleted ────────
 
     [Fact]
