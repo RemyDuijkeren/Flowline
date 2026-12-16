@@ -21,7 +21,7 @@ public static class SettingsFileReader
         JsonNode? root;
         try
         {
-            root = JsonNode.Parse(json);
+            root = JsonNode.Parse(json, documentOptions: CommentSkipping);
         }
         catch (JsonException ex)
         {
@@ -90,6 +90,34 @@ public static class SettingsFileReader
 
         return document;
     }
+
+    /// <summary>True when the file text holds <c>//</c> or <c>/* */</c> comments, which a rewrite drops.</summary>
+    /// <remarks>
+    /// A strict re-parse rather than a scan: the parser knows a <c>//</c> inside a string is not a comment.
+    /// Text that fails to parse even with comments skipped has a syntax error, not comments, and reports none.
+    /// </remarks>
+    public static bool HasComments(string json)
+    {
+        try
+        {
+            using var _ = JsonDocument.Parse(json);
+            return false;
+        }
+        catch (JsonException)
+        {
+            try
+            {
+                using var _ = JsonDocument.Parse(json, CommentSkipping);
+                return true;
+            }
+            catch (JsonException)
+            {
+                return false;
+            }
+        }
+    }
+
+    static readonly JsonDocumentOptions CommentSkipping = new() { CommentHandling = JsonCommentHandling.Skip };
 
     /// <summary>Serializes a document back to settings-file JSON.</summary>
     /// <remarks>

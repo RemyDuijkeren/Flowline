@@ -396,4 +396,53 @@ public class SettingsFileReaderTests
 
         SettingsFileReader.Write(SettingsFileReader.Parse(json)).Should().Be(json);
     }
+
+    // pac accepts // and /* */ comments in the settings file, so a file it reads must not fail here.
+    [Fact]
+    public void Parse_LineAndBlockComments_ParsesTheFile()
+    {
+        var json = """
+            {
+              // why this flow is off
+              "CloudFlows": { "Order Processing": false },
+              /* a block
+                 comment */
+              "ProcessOwner": "svc-flows@contoso.com"
+            }
+            """;
+
+        var document = SettingsFileReader.Parse(json);
+
+        document.CloudFlows.Should().ContainSingle(e => e.Name == "Order Processing" && !e.Enabled);
+        document.ProcessOwner.Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Parse_CommentedOutEntry_IsAbsentFromTheDocument()
+    {
+        var json = """
+            {
+              "CloudFlows": {
+                "Order Processing": false
+                // "Retired Flow": true
+              }
+            }
+            """;
+
+        SettingsFileReader.Parse(json).CloudFlows.Select(e => e.Name).Should().Equal("Order Processing");
+    }
+
+    [Fact]
+    public void HasComments_FileWithoutComments_ReportsNone()
+    {
+        SettingsFileReader.HasComments("""{ "CloudFlows": { "a // b": true } }""").Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("{ // note\n \"CloudFlows\": {} }")]
+    [InlineData("{ /* note */ \"CloudFlows\": {} }")]
+    public void HasComments_FileWithComments_ReportsThem(string json)
+    {
+        SettingsFileReader.HasComments(json).Should().BeTrue();
+    }
 }
