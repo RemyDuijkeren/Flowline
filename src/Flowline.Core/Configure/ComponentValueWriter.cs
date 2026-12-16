@@ -25,8 +25,14 @@ namespace Flowline.Core.Configure;
 /// </remarks>
 public static class ComponentValueWriter
 {
+    /// <summary>What a cleared value reports, and what a dry run says it would do.</summary>
+    public const string ClearedDetail = "cleared";
+
+    /// <inheritdoc cref="ClearedDetail"/>
+    public const string WouldClearDetail = "would clear";
+
     /// <summary>Sets an environment variable's value for this environment, unless doing so would write over a secret (R13).</summary>
-    /// <param name="definitionId">The <c>environmentvariabledefinition</c> row the value belongs to.</param>
+    /// <param name="declaredValue">The value to write, or <c>null</c> to clear it: the value row is deleted so the definition's default applies again.</param>
     /// <remarks>
     /// The pull side refuses to read a secret it cannot safely round-trip and writes a placeholder in its
     /// place. Without the matching refusal here, that placeholder is just a non-empty value: a pull followed
@@ -40,7 +46,7 @@ public static class ComponentValueWriter
     public static async Task<ComponentOutcome> ApplyEnvironmentVariableAsync(
         IOrganizationServiceAsync2 service,
         InventoryComponent component,
-        string declaredValue,
+        string? declaredValue,
         RunMode mode,
         CancellationToken ct)
     {
@@ -55,6 +61,19 @@ public static class ComponentValueWriter
         try
         {
             var existing = await FindValueRowAsync(service, component.Id, ct).ConfigureAwait(false);
+
+            if (declaredValue is null)
+            {
+                if (existing is null)
+                    return new ComponentOutcome(component.Kind, component.Name, ComponentOutcomeKind.Unchanged);
+
+                if (mode.IsReportOnly())
+                    return new ComponentOutcome(component.Kind, component.Name, ComponentOutcomeKind.Applied, WouldClearDetail);
+
+                await service.DeleteAsync("environmentvariablevalue", existing.Id, ct).ConfigureAwait(false);
+
+                return new ComponentOutcome(component.Kind, component.Name, ComponentOutcomeKind.Applied, ClearedDetail);
+            }
 
             if (existing is not null)
             {

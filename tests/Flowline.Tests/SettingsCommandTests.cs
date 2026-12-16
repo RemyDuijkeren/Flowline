@@ -394,6 +394,17 @@ public class SettingsCommandTests : IDisposable
         line.Should().StartWith("Would change");
     }
 
+    [Fact]
+    public void BuildWouldClearLine_NamesTheVariable() =>
+        SettingsSupport.BuildWouldClearLine("flcr_Url").Should().Contain("flcr_Url").And.StartWith("Would clear");
+
+    [Theory]
+    [InlineData(true, "keeps the connection it has")]
+    [InlineData(false, "still needs one")]
+    public void BuildEmptyConnectionIdWarning_SaysWhatHappensToTheBinding(bool hasBinding, string expected) =>
+        SettingsSupport.BuildEmptyConnectionIdWarning("flcr_dataverse", hasBinding)
+            .Should().Contain("flcr_dataverse").And.Contain(expected);
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, true)]

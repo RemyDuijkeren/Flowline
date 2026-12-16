@@ -53,6 +53,9 @@ public class SettingsApplyCommand(
             SettingsFileReader.Read(location.Path), Environment.GetEnvironmentVariable,
             IsInteractive() ? AskForValue : null);
 
+        var fileName = ConsolePath.FormatRelativePath(location.Path, RootFolder);
+        ConfigureApplyService.ValidateDeclaredValues(document, fileName);
+
         var solutionName = await ResolveSolutionNameAsync(settings, standalone, null, env, cancellationToken);
 
         var mode = settings.DryRun ? RunMode.DryRun : RunMode.Normal;
@@ -63,7 +66,7 @@ public class SettingsApplyCommand(
         Console.Info(SettingsSupport.BuildResolutionNote(location));
 
         var outcome = await new ConfigureApplyService()
-            .ApplyAsync(service, document, inventory, mode, cancellationToken);
+            .ApplyAsync(service, document, inventory, mode, cancellationToken, fileName);
 
         Report(outcome, mode, env.DisplayName ?? settings.Target);
 
@@ -88,8 +91,14 @@ public class SettingsApplyCommand(
             var name = Markup.Escape(component.Name);
             switch (component.Outcome)
             {
+                case ComponentOutcomeKind.Applied when mode.IsReportOnly() && component.Detail == ComponentValueWriter.WouldClearDetail:
+                    Console.Info(SettingsSupport.BuildWouldClearLine(component.Name));
+                    break;
                 case ComponentOutcomeKind.Applied when mode.IsReportOnly():
                     Console.Info(SettingsSupport.BuildWouldChangeLine(component.Name));
+                    break;
+                case ComponentOutcomeKind.Applied when component.Detail == ComponentValueWriter.ClearedDetail:
+                    Console.Ok(SettingsSupport.BuildClearedLine(component.Name));
                     break;
                 case ComponentOutcomeKind.Applied:
                     Console.Ok(SettingsSupport.BuildUpdatedLine(component.Name, component.WasSuspended));
@@ -106,6 +115,9 @@ public class SettingsApplyCommand(
                     break;
             }
         }
+
+        foreach (var empty in outcome.EmptyConnectionIds ?? [])
+            Console.Warning(Markup.Escape(SettingsSupport.BuildEmptyConnectionIdWarning(empty.Name, empty.HasBinding)));
 
         if (outcome.Ownership is { } ownership)
             ReportOwnership(ownership, mode);

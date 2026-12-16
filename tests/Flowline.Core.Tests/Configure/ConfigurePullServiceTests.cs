@@ -452,9 +452,9 @@ public class ConfigurePullServiceTests
 
     // ── AE1: pulled, then applied back, changes nothing ──────────────────────
 
-    // The discriminating round trip. A variable with no live value pulls as an empty string, and apply has to
-    // leave it alone — creating an empty value row there would be a write on a component the file is really
-    // saying nothing about.
+    // The discriminating round trip. A variable with no live value pulls as an empty string, which apply now
+    // refuses until someone fills it in or deletes the entry, so the variable's entry is deleted here and the
+    // rest of the file has to apply back as no change.
     [Fact]
     public async Task Build_ThenApply_AgainstTheSameEnvironment_WritesNothing()
     {
@@ -470,6 +470,7 @@ public class ConfigurePullServiceTests
             .BuildAsync(pullService, Doc(PacSkeleton), null, inventory, CancellationToken.None);
 
         var applyService = Service();
+        pulled.Document.PassThrough.Remove("EnvironmentVariables");
         var outcome = await new ConfigureApplyService().ApplyAsync(
             applyService, SettingsFileReader.Parse(SettingsFileReader.Write(pulled.Document)),
             inventory, RunMode.Normal, CancellationToken.None);
@@ -493,6 +494,7 @@ public class ConfigurePullServiceTests
             .BuildAsync(Service(), Doc(PacSkeleton), null, inventory, CancellationToken.None);
 
         var applyService = Service();
+        pulled.Document.PassThrough.Remove("EnvironmentVariables");
         var outcome = await new ConfigureApplyService().ApplyAsync(
             applyService, pulled.Document, inventory, RunMode.Normal, CancellationToken.None);
 

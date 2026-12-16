@@ -4,8 +4,11 @@ using Microsoft.PowerPlatform.Dataverse.Client;
 
 namespace Flowline.Core.Configure;
 
-/// <summary>One declared value from a PAC-native section.</summary>
-public sealed record DeclaredValue(string Name, string Value);
+/// <summary>How a settings file declares an entry's value: no key, JSON <c>null</c>, or text.</summary>
+public enum DeclaredValueKind { Missing, Null, Text }
+
+/// <summary>One declared value from a PAC-native section. <see cref="Value"/> is only set for <see cref="DeclaredValueKind.Text"/>.</summary>
+public sealed record DeclaredValue(string Name, string? Value, DeclaredValueKind Kind = DeclaredValueKind.Text);
 
 /// <summary>Applies a settings file to an environment (R3, R6, R7, R8, R9, R11).</summary>
 /// <remarks>
@@ -21,22 +24,86 @@ public sealed record DeclaredValue(string Name, string Value);
 public sealed class ConfigureApplyService
 {
 
+    /// <summary>
+    /// Checks every value the file declares that can be judged without the environment, and reports all of
+    /// the offenders at once.
+    /// </summary>
+    /// <remarks>
+    /// pac refuses an empty or missing <c>Value</c>, so apply does too. A <c>null</c> <c>Value</c> is not an
+    /// offender: it clears the variable. A <c>null</c> <c>ConnectionId</c> is, because unbinding a connection
+    /// reference is not something a file can ask for.
+    /// </remarks>
+    /// <exception cref="FlowlineException"><see cref="ExitCode.ConfigInvalid"/> naming each entry and the file.</exception>
+    public static void ValidateDeclaredValues(SettingsDocument document, string settingsFile)
+    {
+        var problems = new List<string>();
+
+        foreach (var declared in ReadValues(document, SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value"))
+        {
+            if (declared.Kind == DeclaredValueKind.Missing) problems.Add($"{declared.Name} has no Value");
+            else if (declared is { Kind: DeclaredValueKind.Text, Value: "" }) problems.Add($"{declared.Name} has an empty Value");
+        }
+
+        foreach (var declared in ReadValues(document, SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId"))
+            if (declared.Kind == DeclaredValueKind.Null) problems.Add($"{declared.Name} has a null ConnectionId");
+
+        if (problems.Count == 0) return;
+
+        throw new FlowlineException(ExitCode.ConfigInvalid,
+            $"{settingsFile} has entries apply can't use: {string.Join(", ", problems)}. " +
+            "Fill in each one, or delete the entry to leave it as it is. " +
+            "A variable's Value can also be null, which clears it so the default applies.");
+    }
+
+    // The environment's copy of the solution has to hold everything the file declares, or apply stops
+    // before the first write, the way pac rejects a whole import.
+    static void ValidateAgainstSolution(SettingsDocument document, SolutionInventory inventory, string settingsFile)
+    {
+        var missing = new List<string>();
+
+        void Check(string section, string nameProperty, string valueProperty, ConfigurableComponentKind kind)
+        {
+            foreach (var declared in ReadValues(document, section, nameProperty, valueProperty))
+                if (inventory.Match(kind, declared.Name).NotFound) missing.Add(declared.Name);
+        }
+
+        Check(SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value", ConfigurableComponentKind.EnvironmentVariable);
+        Check(SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId", ConfigurableComponentKind.ConnectionReference);
+
+        if (missing.Count == 0) return;
+
+        throw new FlowlineException(ExitCode.ValidationFailed,
+            $"{settingsFile} names {string.Join(", ", missing)}, which " +
+            $"{(missing.Count == 1 ? "isn't" : "aren't")} in this environment's copy of the solution. " +
+            "Delete the entry from the file, or deploy the solution that holds it first.");
+    }
+
     /// <summary>Applies every component the file declares, in tier order.</summary>
+    /// <param name="settingsFile">How to name the file in an error; a generic phrase when not given.</param>
     public async Task<ApplyOutcome> ApplyAsync(
         IOrganizationServiceAsync2 service,
         SettingsDocument document,
         SolutionInventory inventory,
         RunMode mode,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? settingsFile = null)
     {
+        settingsFile ??= "The settings file";
+
+        // The same offline pass the command runs before connecting, so a caller that skips it still can't
+        // reach a write with a value apply refuses.
+        ValidateDeclaredValues(document, settingsFile);
+        ValidateAgainstSolution(document, inventory, settingsFile);
+
         var outcomes = new List<ComponentOutcome>();
+        var emptyConnectionIds = new List<EmptyConnectionId>();
         var declaredNames = new List<(ConfigurableComponentKind Kind, string Name)>();
         var reassignments = new List<Reassignment>();
         OwnershipOutcome? ownership;
 
         try
         {
-            ownership = await ApplyTiersAsync(service, document, inventory, mode, outcomes, declaredNames, reassignments, ct)
+            ownership = await ApplyTiersAsync(service, document, inventory, mode, outcomes, declaredNames, reassignments, emptyConnectionIds, ct)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -51,7 +118,7 @@ public sealed class ConfigureApplyService
         }
 
         var applied = new ApplyOutcome(outcomes, Undeclared(inventory, declaredNames),
-            ReportOnly: mode.IsReportOnly(), Ownership: ownership);
+            ReportOnly: mode.IsReportOnly(), Ownership: ownership, EmptyConnectionIds: emptyConnectionIds);
 
         // After the writes, never instead of them: a form whose state changed is invisible until its
         // table is published, and a failure here leaves a change that did happen rather than undoing one.
@@ -72,33 +139,34 @@ public sealed class ConfigureApplyService
         List<ComponentOutcome> outcomes,
         List<(ConfigurableComponentKind Kind, string Name)> declaredNames,
         List<Reassignment> reassignments,
+        List<EmptyConnectionId> emptyConnectionIds,
         CancellationToken ct)
     {
         // Tier 1 — values and connection references.
         foreach (var declared in ReadValues(document, SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value"))
         {
-            // Same rule as the connection references below, for the same reason: `pac solution
-            // create-settings` writes an empty Value for a variable nobody has filled in, and a pull writes
-            // one for a variable with no live value row. Creating an empty value row from that would be a
-            // write on a component the file is really saying nothing about, and it would break AE1 — a file
-            // pulled and applied straight back is supposed to change nothing.
-            if (string.IsNullOrWhiteSpace(declared.Value))
-                continue;
+            // An empty or missing Value never gets here: the validation at the top of apply refuses it, as pac
+            // does. A null Value clears the variable, so its default applies again.
 
             declaredNames.Add((ConfigurableComponentKind.EnvironmentVariable, declared.Name));
             outcomes.Add(await ApplyOneAsync(inventory, ConfigurableComponentKind.EnvironmentVariable,
                 declared.Name,
                 component => ComponentValueWriter.ApplyEnvironmentVariableAsync(
-                    service, component, declared.Value, mode, ct))
+                    service, component, declared.Kind == DeclaredValueKind.Null ? null : declared.Value, mode, ct))
                 .ConfigureAwait(false));
         }
 
         foreach (var declared in ReadValues(document, SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId"))
         {
             // An empty ConnectionId is what `pac solution create-settings` emits for a reference nobody has
-            // filled in yet. Binding to nothing would clear a working binding, so it is left alone.
-            if (string.IsNullOrWhiteSpace(declared.Value))
+            // filled in yet. Binding to nothing would clear a working binding, so it is left alone, and the
+            // run says so because a reference with no binding still needs a connection.
+            if (string.IsNullOrEmpty(declared.Value))
+            {
+                emptyConnectionIds.Add(new EmptyConnectionId(declared.Name,
+                    HasBinding: !string.IsNullOrEmpty(inventory.Match(ConfigurableComponentKind.ConnectionReference, declared.Name).Component?.CurrentValue)));
                 continue;
+            }
 
             declaredNames.Add((ConfigurableComponentKind.ConnectionReference, declared.Name));
             outcomes.Add(await ApplyOneAsync(inventory, ConfigurableComponentKind.ConnectionReference,
@@ -228,8 +296,8 @@ public sealed class ConfigureApplyService
     /// question is not whether the file mentions the component but whether a push would move it. Two
     /// things make it not.
     ///
-    /// An empty value is skipped by the tiers above, so a file naming a variable with no value would
-    /// override nothing. And a file that already declares what was just written would apply the same
+    /// An empty value overrides nothing: apply refuses it for a variable and skips it for a connection
+    /// reference. A <c>null</c> variable value clears the variable, so it overrides any written value. And a file that already declares what was just written would apply the same
     /// thing again, which changes nothing either. Warning in either case teaches an operator to ignore
     /// the warning, which costs them the one case that matters.
     ///
@@ -246,11 +314,13 @@ public sealed class ConfigureApplyService
         bool? writtenEnabled = null,
         string? writtenValue = null)
     {
-        bool DisagreesOnValue(string section, string nameProperty, string valueProperty) =>
+        bool DisagreesOnValue(string section, string nameProperty, string valueProperty, bool nullClears) =>
             ReadValues(document, section, nameProperty, valueProperty)
                 .Any(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)
-                          && !string.IsNullOrWhiteSpace(v.Value)
-                          && !string.Equals(v.Value, writtenValue, StringComparison.Ordinal));
+                          && (v.Kind == DeclaredValueKind.Null
+                              ? nullClears
+                              : v is { Kind: DeclaredValueKind.Text, Value: not "" }
+                                && !string.Equals(v.Value, writtenValue, StringComparison.Ordinal)));
 
         bool DisagreesOnState(IEnumerable<ComponentStateEntry> entries) =>
             entries.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)
@@ -259,9 +329,9 @@ public sealed class ConfigureApplyService
         return kind switch
         {
             ConfigurableComponentKind.EnvironmentVariable =>
-                DisagreesOnValue(SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value"),
+                DisagreesOnValue(SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value", nullClears: true),
             ConfigurableComponentKind.ConnectionReference =>
-                DisagreesOnValue(SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId"),
+                DisagreesOnValue(SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId", nullClears: false),
             // Every state class, through the document's own map. Listing them here is what went wrong
             // before: five classes were missing and the default arm answered "the file says nothing",
             // so a run that contradicted the file never offered to fix it.
@@ -291,7 +361,8 @@ public sealed class ConfigureApplyService
             var name = entry[nameProperty]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(name)) continue;
 
-            values.Add(new DeclaredValue(name, entry[valueProperty]?.GetValue<string>() ?? string.Empty));
+            var (kind, text) = SettingsSectionEntries.ReadValue(entry, valueProperty);
+            values.Add(new DeclaredValue(name, text, kind));
         }
 
         return values;

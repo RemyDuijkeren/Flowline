@@ -38,6 +38,20 @@ internal static class SettingsSectionEntries
         existing is not null && In(existing, section)
             .Any(e => string.Equals(e[nameProperty]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>
+    /// Reads an entry's value three ways: no such key, JSON <c>null</c>, or text.
+    /// </summary>
+    /// <remarks>
+    /// The three mean different things to apply (an error, a clear, a value), so every reader that cares
+    /// goes through here rather than collapsing missing and <c>null</c> into an empty string.
+    /// </remarks>
+    public static (DeclaredValueKind Kind, string? Text) ReadValue(JsonObject entry, string valueProperty)
+    {
+        if (!entry.TryGetPropertyValue(valueProperty, out var node)) return (DeclaredValueKind.Missing, null);
+
+        return node is null ? (DeclaredValueKind.Null, null) : (DeclaredValueKind.Text, node.GetValue<string>());
+    }
+
     /// <summary>The value a document already carries for this entry, or <c>null</c>.</summary>
     public static string? ExistingValue(
         SettingsDocument? existing, string section, string nameProperty, string name, string valueProperty)

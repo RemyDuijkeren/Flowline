@@ -391,6 +391,18 @@ public static class SettingsSupport
     /// </remarks>
     public static string BuildWouldChangeLine(string name) => $"Would change [bold]{Markup.Escape(name)}[/]";
 
+    /// <summary>What a dry run says it would do to a variable whose file value is null.</summary>
+    public static string BuildWouldClearLine(string name) => $"Would clear [bold]{Markup.Escape(name)}[/]";
+
+    /// <summary>What a real run says it did to a variable whose file value is null.</summary>
+    public static string BuildClearedLine(string name) => $"[bold]{Markup.Escape(name)}[/] cleared, its default applies now";
+
+    /// <summary>Says a connection reference was skipped because the file gives it no connection id.</summary>
+    public static string BuildEmptyConnectionIdWarning(string name, bool hasBinding) =>
+        hasBinding
+            ? $"{name} has no ConnectionId in the file, so it keeps the connection it has."
+            : $"{name} has no ConnectionId in the file and no connection in this environment. It still needs one.";
+
     /// <summary>What a real write says it did.</summary>
     /// <remarks>
     /// The suspended wording holds in both directions: a suspended flow is either activated again or moved

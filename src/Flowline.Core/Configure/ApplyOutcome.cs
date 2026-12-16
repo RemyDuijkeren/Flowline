@@ -13,13 +13,18 @@ namespace Flowline.Core.Configure;
 /// <param name="Ownership">
 /// What the owner tier did, or <c>null</c> when the solution has no cloud flow or classic workflow.
 /// </param>
+/// <param name="EmptyConnectionIds">
+/// Connection references the file declares with an empty <c>ConnectionId</c>. Left untouched, so this is a
+/// warning, not a failure.
+/// </param>
 public sealed record ApplyOutcome(
     IReadOnlyList<ComponentOutcome> Components,
     IReadOnlyList<string> Undeclared,
     bool Cancelled = false,
     bool ReportOnly = false,
     IReadOnlyList<PublishFailure>? PublishFailures = null,
-    OwnershipOutcome? Ownership = null)
+    OwnershipOutcome? Ownership = null,
+    IReadOnlyList<EmptyConnectionId>? EmptyConnectionIds = null)
 {
     /// <summary>Components whose declared state was written.</summary>
     public int Applied => Components.Count(c => c.Outcome == ComponentOutcomeKind.Applied);
@@ -101,3 +106,6 @@ public sealed record ApplyOutcome(
     // ConfigureApplyService.Undeclared. A file is a partial declaration, so most of a solution being
     // absent from it is normal, and reporting that on every run taught people to skip the line.
 }
+
+/// <summary>A connection reference whose file entry has no connection id, and whether it is bound anyway.</summary>
+public sealed record EmptyConnectionId(string Name, bool HasBinding);
