@@ -1,0 +1,186 @@
+---
+title: Settings File Follows PAC - Plan
+type: feat
+date: 2026-12-14
+topic: settings-file-follows-pac
+artifact_contract: ce-unified-plan/v1
+product_contract_source: session-decision
+execution: code
+---
+
+# Settings File Follows PAC - Plan
+
+## Goal Capsule
+
+- **Objective:** A settings file means the same thing to `flowline settings apply` as it does to `pac solution import --settings-file`. A file that apply accepts, pac accepts, and the reverse, for files without `${NAME}` references: pac reads `${NAME}` as literal text (c06), so such a file goes to pac only through deploy, which resolves it first. No Flowline-only conventions in the PAC-native sections.
+- **Product authority:** This document, for how the PAC-native sections (`EnvironmentVariables`, `ConnectionReferences`) are read, validated and written. Flowline-owned sections (state maps, `ProcessOwner`) are unchanged.
+- **Unblocks:** [`2026-09-06-1512-feat-deploy-settings-file-plan.md`](2026-09-06-1512-feat-deploy-settings-file-plan.md). With this in place deploy passes the whole file to pac without filtering.
+- **Open blockers:** None. One deferred question (Dataverse-stored secrets) is in Scope Boundaries.
+
+---
+
+## Product Contract
+
+### Summary
+
+Make `settings apply` read the PAC-native sections the way pac does, accept comments the way pac does, and stop `capture` writing anything pac would misread. Where pac's own behaviour is a side effect nobody wants (it creates a stray connection reference for a name not in the solution), Flowline fails instead, before any write.
+
+### Problem Frame
+
+Apply was designed so a file full of blanks is inert: it skips an empty `Value` and an empty `ConnectionId` (`src/Flowline.Core/Configure/ConfigureApplyService.cs:85`, `:100`), and capture writes a `<set-this-secret>` placeholder for a secret it refuses to read (`src/Flowline.Core/Configure/ConfigurePullService.cs:128-135`). pac does neither. Live tests on automatevalue-test with pac 2.12.2 (session 2026-12-13/14) showed:
+
+- pac refuses the file outright when any environment variable has `"Value": ""`, including pac's own `create-settings` output unedited, and including a variable that has a `DefaultValue` (cases c08, c14).
+- pac imports `<set-this-secret>` as the real value, silently.
+- The same file therefore succeeds with `flowline settings apply` and fails with `pac solution import`. The user's rule: **no surprises between the two.**
+
+### Key Decisions
+
+- **For anything both tools understand, apply behaves like pac.** Session decision by the user. Governs R1-R4.
+- **Deviation only where pac's behaviour is an unwanted side effect, and only toward failing earlier.** A connection reference not in the solution makes pac create a stray connection reference outside the solution (c04). Flowline fails instead. Neither deviation changes what lands in Dataverse on a successful run. Governs R5.
+- **Capture follows pac's `create-settings`: every entry, always.** No Flowline judgement about which entries a user wants. Removing or filling an entry is the user's decision, made in the file and visible in git. Session decision by the user. Governs R7.
+- **Comments are allowed, like pac.** Writers rewrite the whole file and say so; git diff shows what was lost. Session decision by the user. Governs R8, R9.
+
+### Requirements
+
+- R1. An environment variable entry with `"Value": ""` is an error in `settings apply`, named per entry, raised before connecting and before any write. Matches pac (c08, c14).
+- R2. An environment variable entry whose `Value` key is missing or `null` is an error (`ConfigInvalid`, 11). Matches pac (c11, c15).
+- R3. A whitespace-only `Value` such as `" "` is written as given. Matches pac (c16: pac stored a single space). Apply stops treating whitespace as blank.
+- R4. A connection reference with `"ConnectionId": ""` is left untouched, as pac does (c09, c19), and apply prints a warning naming it: its current binding is kept, and if it has none it still needs a connection. A warning, not a failure: the exit code is unaffected.
+- R5. A declared environment variable or connection reference that isn't in the target's copy of the solution is an error, named per entry, raised before any write. pac rejects the import for a variable (c03) and creates a stray reference for a connection reference (c04); Flowline fails for both.
+- R6. The `<set-this-secret>` placeholder is removed. Capture writes `""` for a secret it won't read, as `create-settings` does: it writes `"Value": ""` with `TypeId` `100000005` for every Secret variable, Key Vault or Dataverse-stored (c28). R1 then makes that entry an error until the user fills it (with a `${NAME}` reference) or deletes it.
+- R7. Capture keeps writing every environment variable and connection reference in the solution, including pac's `DefaultValue`, `Name`, `TypeId`, `Description` and `IsRequired` fields. Existing values in the file still win. An entry whose variable or connection reference is no longer in the solution is dropped, as `create-settings` would not list it; capture and pull name each dropped entry. This replaces today's "kept in the file, not applied" (`src/Flowline/Commands/SettingsCaptureCommand.cs:365`), which R5 would turn into a file apply refuses.
+- R8. The settings file reader accepts `//` and `/* */` comments, as pac does (c13). Commented-out entries are ignored.
+- R9. Every command that rewrites the file (`capture`, `settings set`, `pull`, and connection reference removal) prints one line saying comments were removed when the file it replaced had comments. They do not refuse.
+- R10. Each validation pass lists every offending entry it finds in one message, not the first one only, and names the settings file. The offline pass (R1, R2) runs before connecting, so a file with both kinds of error first reports the R1/R2 entries; the R5 entries show once those are fixed.
+- R11. `--dry-run` raises the same errors as a real run.
+
+### Acceptance Examples
+
+- AE1. The unedited output of `pac solution create-settings` for a solution with one variable that has a default: `settings apply test` fails before connecting, naming that variable and the file; nothing is written. Covers R1.
+- AE2. Same file with the variable's entry deleted: apply succeeds, the variable is untouched and its default stays in effect. Covers R1.
+- AE3. A file with `"Value": " "`: apply writes a single space, and a second apply reports no change. Covers R3.
+- AE4. A file with an empty `ConnectionId`: apply leaves the binding as it is and prints a warning naming the reference that says the binding is kept, or that it still needs a connection when unbound; exit code is not a failure. Covers R4.
+- AE5. A file declaring `flcr_Nope`, which isn't in the solution, plus a valid variable: apply fails before writing anything, naming `flcr_Nope`; the valid variable is not written. Covers R5, R10.
+- AE6. A file with a commented-out entry for a variable not in the solution: apply succeeds and ignores it. `capture` on that file rewrites it without the comment and prints that comments were removed. Covers R8, R9.
+- AE7. Capture against an environment where a Dataverse-stored secret exists: the entry is written with `"Value": ""`, the existing warning prints, no placeholder appears. Covers R6.
+- AE8. A file with an entry for `flcr_Gone`, removed from the solution: capture and pull write the file without it and name `flcr_Gone` as dropped; apply on the result succeeds. Covers R7.
+
+### Scope Boundaries
+
+- **Clearing a value is out of scope.** pac has no way to remove an environment variable's current value: `""` is refused, `null` is refused, `" "` stores a space, and a missing entry leaves the value untouched. The only route is deleting the value record (maker portal "Remove from this environment", or a Web API delete on `environmentvariablevalue`). Flowline does not add a delete. Revisit if a user asks for "revert to default" from the file.
+- **Dataverse-stored secrets stay as they are.** Apply refuses to write a secret whose store isn't Key Vault (`src/Flowline.Core/Configure/ComponentValueWriter.cs:51`). Capture writes them `""` like any secret (R6), so R1 rejects such an entry until the user deletes it, and the next capture adds it back, as `create-settings` would. Whether pac import writes one is not verified. Deferred to [`2026-09-05-1406-feat-configure-secret-resolution-plan.md`](2026-09-05-1406-feat-configure-secret-resolution-plan.md). Until then such an entry with a value is reported skipped, as today.
+- **Flowline-owned sections are unchanged.** State maps and `ProcessOwner` keep their current rules.
+- **No comment-preserving writer.** Revisit only if users ask.
+- **No migration for old placeholders.** A file that already holds `<set-this-secret>` keeps it: capture keeps existing values, and nothing rewrites or tests it. Session decision by the user, 2026-12-16.
+
+### Dependencies / Assumptions
+
+- Verified on pac 2.12.2 against automatevalue-test, cases c01-c27, plus c28 offline (scratch findings, summarised in Sources). A later pac may change any of these. The plan's tests pin Flowline's behaviour, not pac's.
+- `create-settings` works offline from the zip or folder and always writes `Value` and `ConnectionId` empty. A value set through import settings never becomes part of the solution, so pac has nothing to read.
+- `create-settings` writes `"Value": ""` and `TypeId` `100000005` for a Secret variable, for both secret stores (c28).
+- Not verified: what `create-settings` writes for Data Source variables, and whether a zip that contains a current value gives a filled `Value`.
+
+### Sources / Research
+
+| Case | Input | pac result |
+|---|---|---|
+| c01/c02 | Value set / changed | exit 0, value written |
+| c03 | Variable not in solution | exit 1, whole import rejected |
+| c04 | Connection reference not in solution | exit 0, stray connection reference created |
+| c05 | ConnectionId a made-up GUID | exit 1, only "An unexpected error occurred."; whole import rejected; the import job data holds ConnectionNotFound naming the id |
+| c06 | ConnectionId the literal text `${SVC_CONN}` | exit 1, same as c05, ConnectionNotFound naming `${SVC_CONN}` |
+| c08 | `"Value": ""` | exit 1 before import: "Environment variable value can't be an empty string." |
+| c09 | Empty ConnectionId, wrong ConnectorId | exit 0, ignored |
+| c10 | Empty arrays / missing entry | exit 0, value untouched |
+| c11 | `Value` key missing | exit 1, deserialize error |
+| c13 | `//` and `/* */` comments | exit 0, commented entries ignored |
+| c14 | pac's own `create-settings` output, unedited (has DefaultValue) | exit 1, same as c08 |
+| c15 | `"Value": null` | exit 1, deserialize error |
+| c16 | `"Value": " "` | exit 0, a single space stored |
+| c18 | Valid ConnectionId for an unbound reference, flows off | exit 0, reference bound; existing flows stay off |
+| c19 | `"ConnectionId": ""` on a bound reference | exit 0, binding kept |
+| c20 | No settings file on a bound reference | exit 0, binding kept |
+| c21 | `--async --activate-plugins` with a settings file | exit 0, import ID printed |
+| c22 | New flow (deleted beforehand), reference already bound, with settings file, deploy args | exit 0, new flow on |
+| c23 | Same as c22 without a settings file | exit 0, new flow on |
+| c28 | `create-settings` offline on a zip with a Key Vault and a Dataverse-stored Secret variable | `"Value": ""`, `TypeId` `100000005` for both; `DefaultValue` copied |
+| c24-c27 | Never-bound reference, flow on a webhook trigger, import with and without the file | exit 0, flow flagged on in every case; no run fired, so "on" in c22-c27 is the Dataverse flag, not proof the flow runs |
+
+Community reports match c08/c14: [Rajeev Pentyala](https://rajeevpentyala.com/2023/01/05/dataverse-solution-import-error-environment-variable-value-cannot-be-an-empty-string/), [Reshmee Auckloo](https://reshmeeauckloo.com/posts/azuredevops-powerplatform-deployment-alm-settingsfile/). Their fix is to fill every `Value` or set the value in the target's maker portal. Microsoft documents that a default applies only when no current value exists ([environment variables overview](https://learn.microsoft.com/power-apps/maker/data-platform/environmentvariables)) and that a current value left in the solution can stop the settings file from overwriting it ([KA-24298](https://community.powerplatform.com/article/KA-24298)). No documented pac or pipeline step clears a value.
+
+---
+
+## Planning Contract
+
+### Key Technical Decisions
+
+- **KTD1. Validation finishes before the first write.** Offline checks (R1, R2) run where `${NAME}` resolution already runs, before connecting. Inventory checks (R5) run after the inventory is read and before tier 1. Each pass collects every finding, then throws once (R10). Partial writes are what pac avoids by rejecting the whole import, so apply does the same.
+- **KTD2. Exit codes.** R1, R2: `ConfigInvalid` (11), the file is wrong. R5: `ValidationFailed` (15), the file doesn't fit this target. Matches how the reader and the reference resolver already split the two (`src/Flowline.Core/Configure/SettingsValueReferences.cs:74-96`).
+- **KTD3. Blank means `""`, not whitespace.** Every `IsNullOrWhiteSpace(value)` test on a PAC-native value becomes an empty-string test: tier 1 (`ConfigureApplyService.cs:85`, `:100`), `WouldOverride` (`:252`), gap finding, and the merges that keep an existing file value over the live value or template (`ConfigurePullService.cs:112`, `:166`, `SettingsTemplateService.cs:75`), so a `" "` value survives capture and pull. Names keep their whitespace test.
+- **KTD4. Comments via the parser option, detection via a strict re-parse.** The reader parses with comments skipped. A writer that needs to know whether comments were present re-parses the original text with comments disallowed; failure means there were comments. No hand-written comment scanner.
+- **KTD5. Secret entries are recognised from the file.** pac's template carries `TypeId`; `100000005` is Secret (c28). Guided fill keeps refusing to prompt for a secret (`src/Flowline.Core/Configure/SettingsFileGaps.cs:43-45`), now keyed on `TypeId` (or the inventory) instead of the placeholder string.
+
+### Risks
+
+- **Breaking change for existing files.** Any committed file with an empty `Value` that applied fine yesterday now fails. That includes the SpotlerAutomate shared `deploymentSettings.json`. Mitigation: R10's message names every entry and the two fixes (fill it, or delete the entry). CHANGELOG under Changed, flagged as breaking.
+- **The configure plan's AE1** ("a file pulled and applied straight back changes nothing") no longer holds for a file with empty values: it now fails. This plan supersedes that example for PAC-native sections.
+
+## Implementation Units
+
+### U1. Reader accepts comments
+
+- **Files:** `src/Flowline.Core/Configure/SettingsFileReader.cs`, `tests/Flowline.Core.Tests/Configure/SettingsFileReaderTests.cs`.
+- **Change:** parse with comment skipping (KTD4). Add a has-comments check for writers.
+- **Tests:** line and block comments parse; a commented-out entry is absent from the document; a file without comments reports none.
+
+### U2. Strict value validation in apply
+
+- **Files:** `src/Flowline.Core/Configure/ConfigureApplyService.cs`, `src/Flowline/Commands/SettingsApplyCommand.cs`, tests in `tests/Flowline.Core.Tests/Configure/`.
+- **Change:** R1, R2, R5, R10, R11 per KTD1-KTD3. Empty `ConnectionId` stays a skip, with a warning (R4). Whitespace values are written (R3).
+- **Tests:** AE1, AE2, AE3, AE4, AE5; dry run raises the same errors; one message lists several entries.
+
+### U3. Remove the placeholder; capture writes pac's shape
+
+- **Files:** `src/Flowline.Core/Configure/ConfigurePullService.cs`, `ComponentValueWriter.cs`, `SettingsFileGaps.cs`, `src/Flowline/Commands/SettingsCaptureCommand.cs`, and the four test files that reference the placeholder.
+- **Change:** R6, R7, KTD5. Secret entries written `""`; the capture warning text drops the placeholder mention. Remove the placeholder checks in the writer.
+- **Tests:** AE7; a capture merge over pac's template keeps `DefaultValue`, `TypeId`, `IsRequired`; guided fill does not prompt for a Secret entry.
+
+### U3b. Capture and pull drop entries that left the solution
+
+- **Files:** `src/Flowline.Core/Configure/SettingsSectionEntries.cs` (the carry at `:83`), its callers `ConfigurePullService.cs:89-90` and `SettingsTemplateService.cs:59-60`, `src/Flowline/Commands/SettingsCaptureCommand.cs:364-365`, `src/Flowline/Commands/PullCommand.cs:338`, and the tests that assert the carry (`ConfigurePullServiceTests.cs`, `SettingsTemplateServiceTests.cs`, `SettingsFileMergerTests.cs`, `tests/Flowline.Tests/SettingsTemplateRefreshTests.cs`).
+- **Change:** R7. Stop carrying vanished entries; keep reporting their names, now as dropped. Capture's warning becomes an info line saying the entry was removed from the file.
+- **Tests:** AE8.
+
+### U4. Writers report removed comments
+
+- **Files:** `src/Flowline.Core/Configure/SettingsFileReader.cs` (the shared save), its five callers (`SettingsCaptureCommand.cs:317`, `:383`, `SettingsComponentCommands.cs:466`, `PullCommand.cs:305`, `src/Flowline.Core/ConnectionReferences/SettingsEntryRemover.cs:39`), tests.
+- **Change:** R9. The shared save detects comments in the file it replaces (KTD4 strict re-parse) and reports it; each caller prints the one info line.
+- **Tests:** AE6 writer half; a `" "` value survives a capture merge and a template merge (KTD3).
+
+### U5. Documentation
+
+- **Files:** `../Flowline.wiki/09-Settings.md` (line 42 "An empty `Value` or `ConnectionId` is skipped" and the secrets section), `CHANGELOG.md` (Changed, breaking), `plugin/skills/` sweep for "set-this-secret" and "skipped".
+- **Change:** document the rules table below, comments, and how to keep a default (delete the entry).
+
+| Entry | apply / deploy |
+|---|---|
+| Variable with a value (including `" "`) | Written |
+| Variable `""` | Error, file named |
+| Variable `Value` missing or `null` | Error |
+| Variable not in the file | Untouched |
+| Connection reference with an id | Bound |
+| Connection reference `""` | Untouched, warning |
+| Either kind not in the solution | Error, before any write |
+| Commented out | Ignored |
+
+## Verification Contract
+
+- `dotnet test Flowline.slnx`, full suite.
+- Release build, live on automatevalue-test only: apply the unedited `create-settings` output (expect exit 11 naming the variable), then the same file with the entry deleted (expect success, no change), then with a comment (expect success).
+- One manual check that `pac solution import --settings-file` accepts every file apply accepts in those runs.
+
+## Definition of Done
+
+- R1-R11 covered by tests; AE1-AE8 pass.
+- Wiki, CHANGELOG and plugin skills updated; a literal search for `set-this-secret` over `src/`, `tests/`, `plugin/skills/` and the wiki returns nothing, and the CHANGELOG entry names the removed placeholder.
+- CLI messages reviewed against `docs/tone-of-voice.md`.

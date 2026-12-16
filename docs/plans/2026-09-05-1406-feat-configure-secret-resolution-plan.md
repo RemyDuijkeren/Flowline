@@ -16,7 +16,7 @@ execution: code
 - **Objective:** A team commits an environment's settings file without the secrets it needs, and `settings apply` still applies those values, in CI and on a developer's laptop.
 - **Means:** A `${NAME}` reference in an environment variable value or connection id, resolved from the process environment, then from a masked prompt at a terminal, before anything is written.
 - **Product authority:** This document, for injecting values into the settings file. The settings commands, the file's shape, apply ordering and reporting belong to [`2026-09-05-1332-feat-environment-configure-command-plan.md`](2026-09-05-1332-feat-environment-configure-command-plan.md), shipped as `flowline settings`.
-- **Next consumer:** [`2026-09-06-1512-feat-deploy-settings-file-plan.md`](2026-09-06-1512-feat-deploy-settings-file-plan.md) reuses the resolution defined here, and owns the temp file pac needs and masking pac's output.
+- **Next consumer:** [`2026-09-06-1512-feat-deploy-settings-file-plan.md`](2026-09-06-1512-feat-deploy-settings-file-plan.md) reuses the resolution defined here, and owns the temp file pac needs. pac's output is not masked (deploy plan R8, dropped).
 - **Stop conditions:** Stop and ask if resolution would need to write a resolved value to any file.
 
 ---
@@ -39,7 +39,7 @@ Flowline already resolves one secret this way: the client secret comes from a fl
 ### How This Work Fits Together
 
 - **The settings commands** (configure plan) — *Depends on* them. This plan changes how a value is supplied, not how it is applied.
-- **Deploy with a settings file** ([`2026-09-06-1512`](2026-09-06-1512-feat-deploy-settings-file-plan.md)) — *Depends on* this plan. Deploy hands the PAC-native half to `pac solution import --settings-file`, which reads a file, so it writes resolved values to an owner-only temp file and masks them in pac's output. Both belong to that plan.
+- **Deploy with a settings file** ([`2026-09-06-1512`](2026-09-06-1512-feat-deploy-settings-file-plan.md)) — *Depends on* this plan. Deploy hands the PAC-native half to `pac solution import --settings-file`, which reads a file, so it writes resolved values to an owner-only temp file. That belongs to that plan; it does not mask pac's output.
 
 ### Key Decisions
 
@@ -99,7 +99,7 @@ Outside this work:
 - A `--secret NAME=value` flag: leaks into shell history and the process list.
 - A `.env` file: puts the secret inside the working tree.
 - Telling a secret apart from an ordinary plain-string value on capture. `settings capture` writes plain-string values verbatim; the operator replaces a secret with a reference before committing.
-- The deploy route, its temp file and pac output masking (deploy plan).
+- The deploy route and its temp file (deploy plan). pac output is not masked.
 
 ---
 
