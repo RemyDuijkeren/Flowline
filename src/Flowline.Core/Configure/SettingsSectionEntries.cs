@@ -35,8 +35,13 @@ internal static class SettingsSectionEntries
 
     /// <summary>Whether a document already names this entry in this section.</summary>
     public static bool Declares(SettingsDocument? existing, string section, string nameProperty, string name) =>
-        existing is not null && In(existing, section)
-            .Any(e => string.Equals(e[nameProperty]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
+        Find(existing, section, nameProperty, name) is not null;
+
+    static JsonObject? Find(SettingsDocument? existing, string section, string nameProperty, string name) =>
+        existing is null
+            ? null
+            : In(existing, section)
+                .FirstOrDefault(e => string.Equals(e[nameProperty]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Reads an entry's value three ways: no such key, JSON <c>null</c>, or text.
@@ -55,14 +60,7 @@ internal static class SettingsSectionEntries
     /// <summary>The value a document already carries for this entry, or <c>null</c>.</summary>
     public static string? ExistingValue(
         SettingsDocument? existing, string section, string nameProperty, string name, string valueProperty)
-    {
-        if (existing is null) return null;
-
-        return In(existing, section)
-            .Where(e => string.Equals(e[nameProperty]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase))
-            .Select(e => e[valueProperty]?.GetValue<string>())
-            .FirstOrDefault();
-    }
+        => Find(existing, section, nameProperty, name)?[valueProperty]?.GetValue<string>();
 
     /// <summary>
     /// Copies the value the existing file declares for an environment variable onto <paramref name="entry"/>
@@ -74,8 +72,7 @@ internal static class SettingsSectionEntries
     /// <returns><c>true</c> when the entry was set from the existing file.</returns>
     public static bool TryCarryVariableValue(JsonObject entry, SettingsDocument? existing, string name)
     {
-        var declared = In(existing ?? new SettingsDocument(), EnvironmentVariables)
-            .FirstOrDefault(e => string.Equals(e["SchemaName"]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
+        var declared = Find(existing, EnvironmentVariables, "SchemaName", name);
         if (declared is null) return false;
 
         var (kind, text) = ReadValue(declared, "Value");
@@ -105,14 +102,14 @@ internal static class SettingsSectionEntries
     }
 
     /// <summary>
-    /// Names the entries the existing file declares that the regenerated skeleton no longer has. They are
-    /// not copied across, so the rewritten file drops them.
+    /// Names the entries the existing file declares that the regenerated skeleton no longer has. Nothing
+    /// copies them across, so the rewritten file leaves them out.
     /// </summary>
     /// <remarks>
     /// Dropped, as `pac solution create-settings` would not list them, and a file with an entry for a
     /// component the solution no longer holds is one apply refuses.
     /// </remarks>
-    public static void DropVanished(
+    public static void NameVanished(
         SettingsDocument document, SettingsDocument? existing, string section, string nameProperty,
         List<string> dropped)
     {

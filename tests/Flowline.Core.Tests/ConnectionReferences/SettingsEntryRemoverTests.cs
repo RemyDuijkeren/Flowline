@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Flowline.Core.Configure;
 using Flowline.Core.ConnectionReferences;
 using Xunit;

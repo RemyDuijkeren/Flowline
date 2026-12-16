@@ -85,8 +85,8 @@ public sealed class ConfigurePullService
 
         FillConnectionReferences(document, existing, inventory, added);
 
-        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", dropped);
-        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", dropped);
+        SettingsSectionEntries.NameVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", dropped);
+        SettingsSectionEntries.NameVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", dropped);
 
         WriteStateSections(document, existing, inventory, added, vanished);
 

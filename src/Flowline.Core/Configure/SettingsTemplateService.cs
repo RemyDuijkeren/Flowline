@@ -55,8 +55,8 @@ public static class SettingsTemplateService
         FillSection(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value", added);
         FillSection(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId", added);
 
-        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", dropped);
-        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", dropped);
+        SettingsSectionEntries.NameVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", dropped);
+        SettingsSectionEntries.NameVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", dropped);
 
         return new TemplateMergeResult(document, added, dropped);
     }
