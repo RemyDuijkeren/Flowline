@@ -28,8 +28,8 @@ public sealed record SettingsGap(SettingsGapKind Kind, string Name, string? Conn
 /// entry blank when the environment has nothing to read. Those blanks are the whole reason a settings file
 /// needs hand-editing, and they are what a guided fill walks.
 ///
-/// A blank is not a defect. The apply path skips an empty declared value on purpose, so a file full of
-/// blanks is inert rather than destructive. This only finds what someone could usefully be asked about.
+/// Apply refuses an empty variable value and leaves an empty connection id alone, so a blank stops the
+/// run rather than writing anything. This only finds what someone could usefully be asked about.
 ///
 /// Lives in Core beside the reader because it reaches into the same pass-through JSON the PAC sections
 /// are held in, and a second copy of that shape in the command project would be free to drift from the
@@ -56,7 +56,7 @@ public static class SettingsFileGaps
             if (entry["TypeId"]?.GetValue<int>() == ConfigurePullService.SecretType) continue;
 
             var (kind, value) = SettingsSectionEntries.ReadValue(entry, "Value");
-            if (kind == DeclaredValueKind.Null || !string.IsNullOrWhiteSpace(value)) continue;
+            if (kind == DeclaredValueKind.Null || !string.IsNullOrEmpty(value)) continue;
 
             gaps.Add(new SettingsGap(SettingsGapKind.EnvironmentVariable, name));
         }

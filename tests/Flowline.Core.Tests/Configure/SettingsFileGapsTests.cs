@@ -60,6 +60,14 @@ public class SettingsFileGapsTests
             .Should().NotContain(g => g.Name == "contoso_Cleared");
     }
 
+    [Fact]
+    public void Find_SkipsAWhitespaceValue()
+    {
+        const string json = """{ "EnvironmentVariables": [ { "SchemaName": "contoso_Space", "Value": " " } ] }""";
+
+        SettingsFileGaps.Find(Parse(json)).Should().BeEmpty();
+    }
+
     // The connector is what narrows the environment's connections to the ones that could bind, so it has
     // to survive from the file into the picker.
     [Fact]

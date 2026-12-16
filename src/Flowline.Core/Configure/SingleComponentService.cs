@@ -168,8 +168,7 @@ public static class SingleComponentService
                 PriorValue: await CurrentValueAsync(service, component, ct).ConfigureAwait(false));
 
         // KTD9: --value is a flag, so an empty one is a deliberate request rather than an omission. The
-        // file-apply path silently skips an empty declared value so a captured file re-applies as a no-op;
-        // a hand-typed empty value gets an explicit refusal instead, naming the deferred clear capability.
+        // file-apply path refuses an empty declared value too; a hand-typed one gets this refusal instead.
         if (desiredValue.Length == 0)
             return new SingleComponentOutcome(component, SingleComponentActionKind.Skipped,
                 Detail: $"'{component.Name}' can't be set to an empty value. Clearing a value isn't supported yet.");

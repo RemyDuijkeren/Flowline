@@ -279,8 +279,8 @@ public class SettingsCaptureCommand(
         var summary = $"{gaps.Count} entr{(gaps.Count == 1 ? "y" : "ies")} in {Markup.Escape(display)} " +
                       "still need a value";
 
-        // An unattended caller cannot answer, so it gets the count and nothing else. Not a failure: a file
-        // with blanks is inert rather than wrong, because the apply path skips an empty declared value.
+        // An unattended caller cannot answer, so it gets the count and nothing else. Not a failure of the
+        // capture: apply is what refuses an empty variable value.
         if (!IsInteractive())
         {
             Console.Info($"{summary}. Run this interactively to fill them in.");

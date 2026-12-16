@@ -20,8 +20,8 @@ public sealed record TemplateMergeResult(
 /// "existing file wins" rule, but no service, no inventory and no connection — the key list comes entirely
 /// from the unpacked solution `pac solution create-settings` already read, and every value stays empty
 /// unless the existing file already filled it in. That is what makes a shared file any environment can fall
-/// back to safe to write automatically (KTD14): the apply path skips an empty value for both value classes,
-/// so an unfilled key is a no-op wherever it is applied.
+/// back to safe to write automatically (KTD14): an unfilled key never writes anything. Apply refuses an empty
+/// variable value before connecting and leaves an empty connection id alone.
 ///
 /// The three Flowline-owned state sections never enter the merged document — this only ever touches the
 /// EnvironmentVariables and ConnectionReferences entries in <see cref="SettingsDocument.PassThrough"/>, and
