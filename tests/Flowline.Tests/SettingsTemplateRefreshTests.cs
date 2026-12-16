@@ -22,31 +22,31 @@ public class SettingsTemplateReportTests
     [Fact]
     public void FormatTemplateReport_FirstCreation_NoChanges_SaysCreated()
     {
-        PullCommand.FormatTemplateReport(created: true, "deploymentSettings.json", added: [], vanished: [])
+        PullCommand.FormatTemplateReport(created: true, "deploymentSettings.json", added: [], dropped: [])
             .Should().Be("Created deploymentSettings.json — no changes.");
     }
 
     [Fact]
     public void FormatTemplateReport_Refresh_NoChanges_SaysRefreshed()
     {
-        PullCommand.FormatTemplateReport(created: false, "deploymentSettings.json", added: [], vanished: [])
+        PullCommand.FormatTemplateReport(created: false, "deploymentSettings.json", added: [], dropped: [])
             .Should().Be("Refreshed deploymentSettings.json — no changes.");
     }
 
     [Fact]
-    public void FormatTemplateReport_NamesWhatAppearedAndVanished_NotTheWholeFile()
+    public void FormatTemplateReport_NamesWhatWasAddedAndDropped_NotTheWholeFile()
     {
         var message = PullCommand.FormatTemplateReport(created: false, "deploymentSettings.json",
-            added: ["EnvironmentVariables: cr123_NewFlag"], vanished: ["ConnectionReferences: cr123_Retired"]);
+            added: ["EnvironmentVariables: cr123_NewFlag"], dropped: ["ConnectionReferences: cr123_Retired"]);
 
         message.Should().Be("Refreshed deploymentSettings.json (+EnvironmentVariables: cr123_NewFlag; -ConnectionReferences: cr123_Retired)");
     }
 
     [Fact]
-    public void FormatTemplateReport_EscapesMarkupInAddedAndVanishedNames()
+    public void FormatTemplateReport_EscapesMarkupInAddedAndDroppedNames()
     {
         var message = PullCommand.FormatTemplateReport(created: false, "deploymentSettings.json",
-            added: ["EnvironmentVariables: cr123_[Flag]"], vanished: []);
+            added: ["EnvironmentVariables: cr123_[Flag]"], dropped: []);
 
         message.Should().Contain("[[Flag]]");
     }

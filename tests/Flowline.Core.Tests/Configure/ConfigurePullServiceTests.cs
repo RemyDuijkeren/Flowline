@@ -210,23 +210,25 @@ public class ConfigurePullServiceTests
         result.Added.Should().Contain(a => a.Contains("cr123_ApiUrl"));
     }
 
-    // R12b: an entry whose component is gone is reported rather than dropped. A name that disappeared from
-    // one environment may still matter in another, and deleting a line someone wrote is the worse failure.
+    // An environment variable or connection reference that left the solution is dropped, as
+    // `pac solution create-settings` would not list it, and named so the run can say so.
     [Fact]
-    public async Task Build_EntryWhoseComponentIsGone_IsKeptAndReported()
+    public async Task Build_EntryWhoseComponentIsGone_IsDroppedAndNamed()
     {
         var existing = Doc("""
             {
               "EnvironmentVariables": [ { "SchemaName": "cr123_Retired", "Value": "still-here" } ],
-              "ConnectionReferences": []
+              "ConnectionReferences": [ { "LogicalName": "flcr_Gone", "ConnectionId": "abc" } ]
             }
             """);
 
         var result = await new ConfigurePullService().BuildAsync(
             Service(), Doc(PacSkeleton), existing, new SolutionInventory([]), CancellationToken.None);
 
-        result.Vanished.Should().Contain(v => v.Contains("cr123_Retired"));
-        SettingsFileReader.Write(result.Document).Should().Contain("cr123_Retired");
+        result.Dropped.Should().Contain(v => v.Contains("cr123_Retired"));
+        result.Dropped.Should().Contain(v => v.Contains("flcr_Gone"));
+        result.Vanished.Should().BeEmpty();
+        SettingsFileReader.Write(result.Document).Should().NotContain("cr123_Retired").And.NotContain("flcr_Gone");
     }
 
     // The state classes used to carry a vanished entry forward without saying so, which left a settings file
@@ -242,6 +244,7 @@ public class ConfigurePullServiceTests
             Service(), Doc(PacSkeleton), existing, new SolutionInventory([]), CancellationToken.None);
 
         result.Vanished.Should().Contain(v => v.Contains("Deleted flow"));
+        result.Dropped.Should().BeEmpty();
         result.Document.CloudFlows.Should().ContainSingle().Which.Name.Should().Be("Deleted flow");
     }
 

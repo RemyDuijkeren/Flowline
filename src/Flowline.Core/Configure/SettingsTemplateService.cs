@@ -3,15 +3,14 @@ namespace Flowline.Core.Configure;
 /// <summary>What a template refresh produced, and what the run should say about it.</summary>
 /// <param name="Document">The merged document, ready to write.</param>
 /// <param name="Added">Keys that appeared since the existing template was written (R17).</param>
-/// <param name="Vanished">
-/// Entries the existing template declares whose component the solution no longer holds. Reported, never
-/// dropped — a key that left this solution's declaration may still matter to whoever reads the file, and
-/// silently deleting a line someone filled in is worse than carrying one that no longer resolves.
+/// <param name="Dropped">
+/// Entries the existing template declares whose component the solution no longer holds. Left out of the
+/// rewritten file, as `pac solution create-settings` would not list them.
 /// </param>
 public sealed record TemplateMergeResult(
     SettingsDocument Document,
     IReadOnlyList<string> Added,
-    IReadOnlyList<string> Vanished);
+    IReadOnlyList<string> Dropped);
 
 /// <summary>
 /// Builds the shared, un-suffixed settings template from the unpacked solution alone (R17, KTD14).
@@ -39,7 +38,7 @@ public static class SettingsTemplateService
     public static TemplateMergeResult Merge(SettingsDocument skeleton, SettingsDocument? existing)
     {
         var added = new List<string>();
-        var vanished = new List<string>();
+        var dropped = new List<string>();
 
         var document = new SettingsDocument
         {
@@ -56,10 +55,10 @@ public static class SettingsTemplateService
         FillSection(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value", added);
         FillSection(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", "ConnectionId", added);
 
-        SettingsSectionEntries.CarryVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", vanished);
-        SettingsSectionEntries.CarryVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", vanished);
+        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", dropped);
+        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", dropped);
 
-        return new TemplateMergeResult(document, added, vanished);
+        return new TemplateMergeResult(document, added, dropped);
     }
 
     static void FillSection(

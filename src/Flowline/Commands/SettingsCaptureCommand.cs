@@ -361,6 +361,9 @@ public class SettingsCaptureCommand(
             foreach (var added in result.Added)
                 Console.Info($"New: {Markup.Escape(added)}");
 
+            foreach (var dropped in result.Dropped)
+                Console.Info($"{Markup.Escape(dropped)} is no longer in the solution, so it was removed from the file.");
+
             foreach (var vanished in result.Vanished)
                 Console.Warning($"{Markup.Escape(vanished)} is no longer in the solution — kept in the file, not applied.");
 

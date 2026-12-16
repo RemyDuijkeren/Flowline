@@ -7,9 +7,13 @@ namespace Flowline.Core.Configure;
 /// <param name="Document">The merged document, ready to write.</param>
 /// <param name="Added">Components that appeared since the existing file was written (R12b).</param>
 /// <param name="Vanished">
-/// Entries the existing file declares whose component the solution no longer holds. Reported, never dropped
-/// (R12b) — a name that disappeared from one environment may still matter in another, and silently deleting
-/// a line someone wrote is worse than carrying one that no longer resolves.
+/// Entries in the Flowline-owned state sections whose component the solution no longer holds. Reported and
+/// kept (R12b) — a name that disappeared from one environment may still matter in another, and silently
+/// deleting a line someone wrote is worse than carrying one that no longer resolves.
+/// </param>
+/// <param name="Dropped">
+/// Environment variable and connection reference entries whose component the solution no longer holds. Left
+/// out of the rewritten file, as `pac solution create-settings` would not list them.
 /// </param>
 /// <param name="Placeholders">
 /// Secret-type variables whose value was deliberately not read (R13), each named so the run can say which
@@ -19,6 +23,7 @@ public sealed record PullResult(
     SettingsDocument Document,
     IReadOnlyList<string> Added,
     IReadOnlyList<string> Vanished,
+    IReadOnlyList<string> Dropped,
     IReadOnlyList<string> Placeholders);
 
 /// <summary>Builds a settings file from a live environment (R12, R12a, R12b, R12c, R13).</summary>
@@ -58,6 +63,7 @@ public sealed class ConfigurePullService
     {
         var added = new List<string>();
         var vanished = new List<string>();
+        var dropped = new List<string>();
         var placeholders = new List<string>();
 
         var document = new SettingsDocument
@@ -79,12 +85,12 @@ public sealed class ConfigurePullService
 
         FillConnectionReferences(document, existing, inventory, added);
 
-        SettingsSectionEntries.CarryVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", vanished);
-        SettingsSectionEntries.CarryVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", vanished);
+        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.EnvironmentVariables, "SchemaName", dropped);
+        SettingsSectionEntries.DropVanished(document, existing, SettingsSectionEntries.ConnectionReferences, "LogicalName", dropped);
 
         WriteStateSections(document, existing, inventory, added, vanished);
 
-        return new PullResult(document, added, vanished, placeholders);
+        return new PullResult(document, added, vanished, dropped, placeholders);
     }
 
     async Task FillEnvironmentVariablesAsync(

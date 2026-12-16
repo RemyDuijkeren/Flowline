@@ -305,7 +305,7 @@ public class PullCommand(CommandServices services, EnvironmentTargetResolver env
             SettingsFileReader.Save(result.Document, location.Path);
 
             var display = ConsolePath.FormatRelativePath(location.Path, rootFolder);
-            console.Info(FormatTemplateReport(created, display, result.Added, result.Vanished));
+            console.Info(FormatTemplateReport(created, display, result.Added, result.Dropped));
         }
         finally
         {
@@ -326,17 +326,17 @@ public class PullCommand(CommandServices services, EnvironmentTargetResolver env
     /// it's testable without a checkout — see <see cref="RefreshSharedTemplateAsync"/> for the only caller.
     /// </summary>
     internal static string FormatTemplateReport(
-        bool created, string display, IReadOnlyList<string> added, IReadOnlyList<string> vanished)
+        bool created, string display, IReadOnlyList<string> added, IReadOnlyList<string> dropped)
     {
         var verb = created ? "Created" : "Refreshed";
-        if (added.Count == 0 && vanished.Count == 0)
+        if (added.Count == 0 && dropped.Count == 0)
             return $"{verb} {display} — no changes.";
 
         var parts = new List<string>();
         if (added.Count > 0)
             parts.Add($"+{Markup.Escape(string.Join(", ", added))}");
-        if (vanished.Count > 0)
-            parts.Add($"-{Markup.Escape(string.Join(", ", vanished))}");
+        if (dropped.Count > 0)
+            parts.Add($"-{Markup.Escape(string.Join(", ", dropped))}");
 
         return $"{verb} {display} ({string.Join("; ", parts)})";
     }

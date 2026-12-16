@@ -105,19 +105,16 @@ internal static class SettingsSectionEntries
     }
 
     /// <summary>
-    /// Appends entries the existing file declares that the regenerated skeleton no longer has, and names
-    /// them.
+    /// Names the entries the existing file declares that the regenerated skeleton no longer has. They are
+    /// not copied across, so the rewritten file drops them.
     /// </summary>
     /// <remarks>
-    /// Reported, never dropped: an entry whose component left the solution may still matter to whoever
-    /// filled it in, and silently deleting their line is worse than carrying one that no longer resolves.
-    ///
-    /// Appended rather than merged in place, so the skeleton's own order — what a diff against the previous
-    /// write compares to — is untouched.
+    /// Dropped, as `pac solution create-settings` would not list them, and a file with an entry for a
+    /// component the solution no longer holds is one apply refuses.
     /// </remarks>
-    public static void CarryVanished(
+    public static void DropVanished(
         SettingsDocument document, SettingsDocument? existing, string section, string nameProperty,
-        List<string> vanished)
+        List<string> dropped)
     {
         if (existing is null) return;
 
@@ -126,15 +123,12 @@ internal static class SettingsSectionEntries
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (!document.PassThrough.TryGetValue(section, out var node) || node is not JsonArray target) return;
-
         foreach (var entry in In(existing, section))
         {
             var name = entry[nameProperty]?.GetValue<string>();
             if (string.IsNullOrWhiteSpace(name) || present.Contains(name)) continue;
 
-            target.Add(entry.DeepClone());
-            vanished.Add($"{section}: {name}");
+            dropped.Add($"{section}: {name}");
         }
     }
 }

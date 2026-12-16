@@ -68,10 +68,10 @@ public class SettingsTemplateServiceTests
             declared is null ? (DeclaredValueKind.Null, null) : (DeclaredValueKind.Text, declared));
     }
 
-    // ── A key whose component left the solution is reported, not deleted ────────
+    // ── A key whose component left the solution is dropped and named ────────────
 
     [Fact]
-    public void Merge_KeyNoLongerInTheSkeleton_IsReportedVanishedButKept()
+    public void Merge_KeyNoLongerInTheSkeleton_IsDroppedAndNamed()
     {
         var existing = Doc("""
             {
@@ -85,8 +85,8 @@ public class SettingsTemplateServiceTests
 
         var result = SettingsTemplateService.Merge(Doc(PacSkeleton), existing);
 
-        result.Vanished.Should().Contain("EnvironmentVariables: cr123_Retired");
-        SettingsFileReader.Write(result.Document).Should().Contain("cr123_Retired").And.Contain("old-value");
+        result.Dropped.Should().Contain("EnvironmentVariables: cr123_Retired");
+        SettingsFileReader.Write(result.Document).Should().NotContain("cr123_Retired").And.NotContain("old-value");
     }
 
     // ── The merged template carries no cloud flow, workflow or plugin step section ──
@@ -141,7 +141,7 @@ public class SettingsTemplateServiceTests
         var result = SettingsTemplateService.Merge(Doc(PacSkeleton), existing);
 
         result.Added.Should().BeEmpty();
-        result.Vanished.Should().BeEmpty();
+        result.Dropped.Should().BeEmpty();
     }
 
     // The owner is one value valid in every environment, so the shared file is a natural home for it. A

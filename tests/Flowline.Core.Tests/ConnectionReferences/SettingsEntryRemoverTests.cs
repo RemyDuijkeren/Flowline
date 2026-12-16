@@ -131,7 +131,7 @@ public sealed class SettingsEntryRemoverTests : IDisposable
         var skeleton = SettingsFileReader.Parse(Without("\r\n", "a1", "c3"));
         var merged = SettingsTemplateService.Merge(skeleton, SettingsFileReader.Read(path));
 
-        merged.Vanished.Should().BeEmpty();
+        merged.Dropped.Should().BeEmpty();
         SettingsFileReader.Write(merged.Document).Should().NotContain("cr123_sharedoffice365_b2");
     }
 
