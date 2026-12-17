@@ -28,4 +28,9 @@ public class DeployCommandTagHintTests
     [InlineData(EnvironmentRole.Test, false)]
     public void BuildSettingsApplyHint_NoRoleOrNoFile_GivesNoHint(EnvironmentRole? role, bool exists) =>
         DeployCommand.BuildSettingsApplyHint(role, exists).Should().BeNull();
+
+    [Fact]
+    public void BuildSettingsApplyHint_FileAppliedThisRun_GivesNoHint() =>
+        DeployCommand.BuildSettingsApplyHint(EnvironmentRole.Prod, settingsFileExists: true, appliedThisRun: true)
+            .Should().BeNull();
 }
