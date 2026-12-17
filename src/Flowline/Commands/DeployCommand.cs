@@ -3,6 +3,7 @@ using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
 using CliWrap;
+using CliWrap.Builders;
 using CliWrap.Buffered;
 using Flowline.Core;
 using Flowline.Core.Config;
@@ -78,6 +79,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         [Description("Run every deploy pre-flight check and back up the target, without importing the solution")]
         [DefaultValue(false)]
         public bool DryRun { get; set; } = false;
+
+        [CommandOption("--settings-file <path>")]
+        [Description("Import with this settings file, then apply it. Checked before anything is packed")]
+        public string? SettingsFile { get; set; }
     }
 
     // Extracted from ExecuteFlowlineAsync so the skip flags and — more importantly — the pre-import
@@ -125,7 +130,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     public enum DeployStep
     {
         ResolveTarget, ProduceZip, RouteLine, ReadManifest, CheckNameAndManaged, TargetCheck,
-        DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff
+        DtapGate, FirstImport, Connect, HoldingCheck, CiHandoff, ReadSettingsFile
     }
 
     internal static DeployRoute ResolveRoute(bool usingExplicitArtifact, bool standalone) =>
@@ -138,9 +143,11 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     // or given with --path), and from there runs the same checks. Everything offline comes before the first
     // environment contact. A step whose need is known only at runtime (the first-import confirmation, the
     // holding-solution check) stays in the list and decides inside its body.
-    internal static IReadOnlyList<DeployStep> PlanSteps(DeployRoute route, bool dryRun)
+    internal static IReadOnlyList<DeployStep> PlanSteps(DeployRoute route, bool dryRun, bool hasSettingsFile = false)
     {
         List<DeployStep> steps = [DeployStep.ResolveTarget];
+        // Before packing, so a bad file costs nothing.
+        if (hasSettingsFile) steps.Add(DeployStep.ReadSettingsFile);
         if (route == DeployRoute.FromSource) steps.Add(DeployStep.ProduceZip);
         steps.AddRange([DeployStep.RouteLine, DeployStep.ReadManifest]);
         // Standalone takes its identity from this same manifest, so comparing it back could only pass.
@@ -183,8 +190,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         var publishChanges = false;
         IOrganizationServiceAsync2 service = null!;
         var packagePath = settings.Path!;
+        SettingsDocument? settingsDocument = null;
+        var settingsFileName = "";
 
-        foreach (var step in PlanSteps(route, settings.DryRun))
+        foreach (var step in PlanSteps(route, settings.DryRun, settings.SettingsFile is not null))
         {
             switch (step)
             {
@@ -194,6 +203,13 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     // Standalone has no config: its identity comes from the zip manifest instead.
                     if (!standalone)
                         sln = Config.Solution ?? throw new FlowlineException(ExitCode.ConfigInvalid, "No solution configured — run 'clone' first.");
+                    break;
+
+                case DeployStep.ReadSettingsFile:
+                    var settingsPath = Path.GetFullPath(settings.SettingsFile!);
+                    settingsFileName = ConsolePath.FormatRelativePath(settingsPath, RootFolder, markup: false);
+                    settingsDocument = ReadSettingsFile(settingsPath, settingsFileName, Environment.GetEnvironmentVariable,
+                        IsInteractive() ? AskForSettingValue : null);
                     break;
 
                 case DeployStep.ReadManifest:
@@ -326,6 +342,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         {
             await PacUtils.UnpackSolutionAsync(packagePath, tmpUnpackDir, sln.IncludeManaged, _capture, cancellationToken);
 
+            // Before backup and import: a declared component the package lacks stops the deploy here.
+            if (settingsDocument is not null)
+                DeploySettingsFile.ValidateAgainstPackage(settingsDocument, tmpUnpackDir, settingsFileName);
+
             var solutionInfo = new DeploySolutionInfo(sln.UniqueName, targetEnv.EnvironmentUrl!, sln.IncludeManaged, existingSolutionInTarget);
             // KTD2: the checkout's own src/ — distinct from tmpUnpackDir above (the actually-imported
             // content, whether freshly packed or --path). Null on the --path route, which
@@ -361,7 +381,11 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             }
 
             Logger.LogInformation("Importing to: {TargetUrl}", targetUrl);
-            await ImportSolutionAsync(packagePath, targetEnv, sln.UniqueName, useStageAndUpgrade, publishChanges, cancellationToken);
+            if (settingsDocument is null)
+                await ImportSolutionAsync(packagePath, targetEnv, sln.UniqueName, useStageAndUpgrade, publishChanges, null, cancellationToken);
+            else
+                await WithPacSettingsCopyAsync(settingsDocument, copyPath =>
+                    ImportSolutionAsync(packagePath, targetEnv, sln.UniqueName, useStageAndUpgrade, publishChanges, copyPath, cancellationToken));
 
             var postImportOutcomes = new List<PostDeployOutcome>();
             foreach (var postDeployService in activeServices)
@@ -589,21 +613,64 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     internal static string BuildStandaloneIdentityNote(string artifactFileName) =>
         $"Standalone — no project here, identity from '{artifactFileName}'.";
 
-    private async Task ImportSolutionAsync(string packagePath, EnvironmentInfo targetEnv, string slnName, bool stageAndUpgrade, bool publishChanges, CancellationToken ct)
+    internal static string BuildImportArguments(
+        string[]? prefixArgs, string packagePath, string environmentUrl, bool stageAndUpgrade, bool publishChanges, string? settingsFile) =>
+        new ArgumentsBuilder()
+            .AddIfNotNull(prefixArgs)
+            .Add("solution").Add("import")
+            .Add("--path").Add(packagePath)
+            .Add("--environment").Add(environmentUrl)
+            .Add("--async")
+            .Add("--activate-plugins")
+            .AddIf(stageAndUpgrade, "--stage-and-upgrade")
+            .AddIf(publishChanges, "--publish-changes")
+            .AddIf(settingsFile is not null, "--settings-file", settingsFile)
+            .Build();
+
+    // Reads, resolves ${NAME} and validates the file before anything is packed or imported.
+    internal static SettingsDocument ReadSettingsFile(
+        string path, string displayName, Func<string, string?> lookup, Func<string, IReadOnlyList<string>, string?>? prompt)
+    {
+        var document = SettingsValueReferences.Resolve(SettingsFileReader.Read(path), lookup, prompt);
+        ConfigureApplyService.ValidateDeclaredValues(document, displayName);
+        return document;
+    }
+
+    string AskForSettingValue(string name, IReadOnlyList<string> usedBy) =>
+        Console.Prompt(new TextPrompt<string>(FlowlineConsoleExtensions.Question(
+            $"Value for {Markup.Escape(name)} ({Markup.Escape(string.Join(", ", usedBy))}):")).Secret());
+
+    // The resolved file may hold secrets: it lives in a private folder, owner-only from the moment it is
+    // created, and the folder goes away whether pac succeeds, fails or is cancelled.
+    internal static async Task WithPacSettingsCopyAsync(SettingsDocument resolved, Func<string, Task> useAsync)
+    {
+        var folder = Directory.CreateTempSubdirectory("flowline-settings-").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "deploymentSettings.json");
+            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+            if (!OperatingSystem.IsWindows())
+                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+
+            await using (var stream = new FileStream(path, options))
+            await using (var writer = new StreamWriter(stream))
+                await writer.WriteAsync(DeploySettingsFile.ToPacJson(resolved));
+
+            await useAsync(path);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private async Task ImportSolutionAsync(string packagePath, EnvironmentInfo targetEnv, string slnName, bool stageAndUpgrade, bool publishChanges, string? settingsFile, CancellationToken ct)
     {
         var (cmdName, prefixArgs, _) = await PacUtils.GetBestPacCommandAsync(ct);
         var result = await Console.Status().FlowlineSpinner().StartAsync(
             $"Deploying [bold]{slnName}[/] to [bold]{targetEnv.DisplayName}[/]...",
             _ => Cli.Wrap(cmdName)
-                    .WithArguments(args => args
-                        .AddIfNotNull(prefixArgs)
-                        .Add("solution").Add("import")
-                        .Add("--path").Add(packagePath)
-                        .Add("--environment").Add(targetEnv.EnvironmentUrl!)
-                        .Add("--async")
-                        .Add("--activate-plugins")
-                        .AddIf(stageAndUpgrade, "--stage-and-upgrade")
-                        .AddIf(publishChanges, "--publish-changes"))
+                    .WithArguments(BuildImportArguments(prefixArgs, packagePath, targetEnv.EnvironmentUrl!, stageAndUpgrade, publishChanges, settingsFile))
                     .WithValidation(CommandResultValidation.None)
                     .WithCapture(_capture)
                     .ExecuteAsync(ct)

@@ -539,6 +539,7 @@ namespace Flowline
                   .WithExample("deploy", "https://contoso-test.crm4.dynamics.com/")
                   .WithExample("deploy", "test", "--binaries-from-build")
                   .WithExample("deploy", "test", "--path", "artifacts/ContosoCustomizations_1_2_0_0.zip")
+                  .WithExample("deploy", "test", "--settings-file", "deploymentSettings.test.json")
                   .WithExample("deploy", "https://contoso-uat.crm4.dynamics.com/", "--path", "ContosoCustomizations_1_2_0_0.zip");
 
             // copy/provision = Copy Source environment to destination environment

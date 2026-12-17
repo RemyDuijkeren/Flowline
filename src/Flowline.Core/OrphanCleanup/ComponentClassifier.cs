@@ -255,6 +255,16 @@ public static class ComponentClassifier
     }
 
     /// <summary>
+    /// Scans the package source under environmentvariabledefinitions/&lt;schemaname&gt;/ for the environment
+    /// variable definitions it holds. Identity is the folder name, as for <see cref="ScanBotSchemaNames"/>.
+    /// </summary>
+    public static HashSet<string> ScanEnvironmentVariableSchemaNames(string dataverseSolutionSrcRoot)
+    {
+        var (top, _) = ScanShapeFolder(dataverseSolutionSrcRoot, "environmentvariabledefinitions");
+        return top;
+    }
+
+    /// <summary>
     /// Scans the unpacked package source under Roles/&lt;name&gt;.xml for role names still declared
     /// locally — role names are just the file names (strip `.xml`), no XML content is read. Unlike
     /// WebResource/Entity/OptionSet, Role's RootComponent id is declared directly in Solution.xml, not
