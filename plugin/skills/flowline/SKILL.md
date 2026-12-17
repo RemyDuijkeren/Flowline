@@ -198,7 +198,8 @@ some cleanup failed.
   take `--path` for standalone mode.
 - `deploy`: `--dry-run`, `--path <zip>`, `--no-delete`, `--no-backup`, `--skip-dtap-check`,
   `--skip-solution-check`, `--skip-component-check`, `--binaries-from-build` (pack plugin and web
-  resource binaries from the build instead of the committed copies), `--no-build`.
+  resource binaries from the build instead of the committed copies), `--no-build`, `--settings-file <path>`
+  (import with that settings file, then run `settings apply` over it in the same run).
 - `pack`: `--output <dir>`, `--skip-solution-check`, `--binaries-from-build`, `--no-build`, `--unmanaged` (this run only, from a managed project).
 - `pull`: `--bump patch|minor|major|none`, `--managed [false]`, `--no-build`, `--tidy-connrefs`,
   `--env <role|url>` (DEV only). Every pull reads the solution's connection references in DEV before
