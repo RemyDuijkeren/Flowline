@@ -136,6 +136,18 @@ public class SettingsApplyServiceTests
     }
 
     [Fact]
+    public async Task TimeoutAfterTheImport_DoesNotEscapeTheHook()
+    {
+        // An HTTP timeout surfaces as a cancellation while the run's own token is not cancelled.
+        var sut = new SettingsApplyService(_console, (_, _, _) => throw new TaskCanceledException("timed out"));
+
+        var outcome = await sut.RunPostImportAsync(
+            Context("""{ "CloudFlows": { "f": true } }"""), CancellationToken.None);
+
+        DeployCommand.ResolvePostImportExitCode([outcome]).Should().Be(ExitCode.PartialSuccess);
+    }
+
+    [Fact]
     public async Task DryRunPreview_ReadFailure_DoesNotEscape()
     {
         var sut = new SettingsApplyService(_console, (_, _, _) => throw new InvalidOperationException("boom"));

@@ -40,7 +40,7 @@ public class SettingsApplyService(
 
             SettingsSupport.Report(console, outcome, RunMode.DryRun, EnvironmentName(context), finishLine: false);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             // A dry run's exit code stays deploy's own, so a preview that can't run says so and moves on.
             console.Warning($"Couldn't preview the settings apply. {Markup.Escape(ex.Message)}");
@@ -71,7 +71,7 @@ public class SettingsApplyService(
                 _ => PostDeployOutcome.Clean,
             };
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
             console.Error($"The solution is imported, but its settings weren't applied. {Markup.Escape(ex.Message)}");
             return new PostDeployOutcome(1, false, ExitCode.PartialSuccess);

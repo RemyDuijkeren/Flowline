@@ -24,6 +24,28 @@ public class DeploySettingsFileTests : IDisposable
     }
 
     [Fact]
+    public void WithoutEntriesMissingFrom_DropsVariablesAndReferencesTheTargetLacks_AndLeavesTheOriginal()
+    {
+        var doc = Doc("""
+            {
+              "EnvironmentVariables": [ { "SchemaName": "a_there", "Value": "1" }, { "SchemaName": "a_new", "Value": "2" } ],
+              "ConnectionReferences": [ { "LogicalName": "a_conn_there", "ConnectionId": "x" }, { "LogicalName": "a_conn_new", "ConnectionId": "y" } ]
+            }
+            """);
+        var inventory = new SolutionInventory([
+            new InventoryComponent(ConfigurableComponentKind.EnvironmentVariable, "a_there", Guid.NewGuid(), null),
+            new InventoryComponent(ConfigurableComponentKind.ConnectionReference, "a_conn_there", Guid.NewGuid(), null),
+        ]);
+
+        var (preview, notInTarget) = DeploySettingsFile.WithoutEntriesMissingFrom(doc, inventory);
+
+        notInTarget.Should().BeEquivalentTo("a_new", "a_conn_new");
+        var json = SettingsFileReader.Write(preview);
+        json.Should().Contain("a_there").And.Contain("a_conn_there").And.NotContain("a_new").And.NotContain("a_conn_new");
+        SettingsFileReader.Write(doc).Should().Contain("a_new").And.Contain("a_conn_new");
+    }
+
+    [Fact]
     public void ToPacJson_LeavesOutNullVariablesAndKeepsTheRest()
     {
         var doc = Doc("""

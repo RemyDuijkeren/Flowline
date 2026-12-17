@@ -386,7 +386,9 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                 await ImportSolutionAsync(packagePath, targetEnv, sln.UniqueName, useStageAndUpgrade, publishChanges, null, cancellationToken);
             else
                 await WithPacSettingsCopyAsync(settingsDocument, copyPath =>
-                    ImportSolutionAsync(packagePath, targetEnv, sln.UniqueName, useStageAndUpgrade, publishChanges, copyPath, cancellationToken));
+                    ImportSolutionAsync(packagePath, targetEnv, sln.UniqueName, useStageAndUpgrade, publishChanges, copyPath, cancellationToken),
+                    (folder, ex) => Console.Warning(
+                        $"Couldn't delete the settings copy in {Markup.Escape(folder)}. It holds resolved values, so delete it yourself. {Markup.Escape(ex.Message)}"));
 
             var postImportOutcomes = new List<PostDeployOutcome>();
             foreach (var postDeployService in activeServices)
@@ -414,7 +416,9 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     Console.Warning($"Deploy finished with {postImportFindings} post-import {(postImportFindings == 1 ? "finding" : "findings")} — see above.");
                     return (int)resolvedExitCode;
                 case ExitCode.Inconclusive:
-                    Console.Warning("Deploy landed, but a check or the settings apply couldn't complete. See above.");
+                    Console.Warning(settingsDocument is null
+                        ? "Deploy landed, but verification couldn't complete — see above."
+                        : "Deploy landed, but a check or the settings apply couldn't complete. See above.");
                     return (int)ExitCode.Inconclusive;
             }
 
@@ -638,8 +642,10 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
     }
 
     // The resolved file may hold secrets: it lives in a private folder, owner-only from the moment it is
-    // created, and the folder goes away whether pac succeeds, fails or is cancelled.
-    internal static async Task WithPacSettingsCopyAsync(SettingsDocument resolved, Func<string, Task> useAsync)
+    // created, and the folder goes away whether pac succeeds, fails or is cancelled. A folder that won't go
+    // away is reported, not thrown: the import may have landed, and the settings apply still has to run.
+    internal static async Task WithPacSettingsCopyAsync(SettingsDocument resolved, Func<string, Task> useAsync,
+        Action<string, Exception> onCleanupFailure)
     {
         var folder = Directory.CreateTempSubdirectory("flowline-settings-").FullName;
         try
@@ -657,7 +663,14 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         }
         finally
         {
-            Directory.Delete(folder, recursive: true);
+            try
+            {
+                Directory.Delete(folder, recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                onCleanupFailure(folder, ex);
+            }
         }
     }
 

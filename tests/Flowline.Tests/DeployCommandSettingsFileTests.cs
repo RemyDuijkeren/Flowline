@@ -12,6 +12,8 @@ public class DeployCommandSettingsFileTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    static readonly Action<string, Exception> NoCleanupFailure = (_, ex) => throw ex;
+
     string Write(string json)
     {
         var path = Path.Combine(_dir, "settings.json");
@@ -96,7 +98,7 @@ public class DeployCommandSettingsFileTests : IDisposable
             seen = path;
             content = File.ReadAllText(path);
             return Task.CompletedTask;
-        });
+        }, NoCleanupFailure);
 
         content.Should().Contain("a_v").And.NotContain("a_clear");
         File.Exists(seen!).Should().BeFalse();
@@ -113,7 +115,7 @@ public class DeployCommandSettingsFileTests : IDisposable
         {
             mode = File.GetUnixFileMode(path);
             return Task.CompletedTask;
-        });
+        }, NoCleanupFailure);
 
         mode.Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
     }
@@ -127,10 +129,41 @@ public class DeployCommandSettingsFileTests : IDisposable
         {
             seen = path;
             throw new FlowlineException(ExitCode.BuildFailed, "pac failed");
-        });
+        }, NoCleanupFailure);
 
         await act.Should().ThrowAsync<FlowlineException>();
         Directory.Exists(Path.GetDirectoryName(seen!)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task WithPacCopy_ACleanupFailure_IsReportedNotThrown()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        string? folder = null;
+        string? reported = null;
+
+        try
+        {
+            var act = () => DeployCommand.WithPacSettingsCopyAsync(Resolved(), path =>
+            {
+                folder = Path.GetDirectoryName(path)!;
+                // A folder whose entries can't be removed makes the delete fail.
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
+                return Task.CompletedTask;
+            }, (leftOver, _) => reported = leftOver);
+
+            await act.Should().NotThrowAsync();
+            reported.Should().Be(folder);
+        }
+        finally
+        {
+            if (folder is not null && Directory.Exists(folder))
+            {
+                File.SetUnixFileMode(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+                Directory.Delete(folder, recursive: true);
+            }
+        }
     }
 
     [Fact]
@@ -142,7 +175,7 @@ public class DeployCommandSettingsFileTests : IDisposable
         {
             seen = path;
             throw new OperationCanceledException();
-        });
+        }, NoCleanupFailure);
 
         await act.Should().ThrowAsync<OperationCanceledException>();
         Directory.Exists(Path.GetDirectoryName(seen!)).Should().BeFalse();
