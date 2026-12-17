@@ -50,4 +50,38 @@ public static class DeploySettingsFile
             $"{settingsFile} names {string.Join(", ", missing)}, which {(missing.Count == 1 ? "isn't" : "aren't")} in the package being deployed. " +
             "Delete the entry from the file, or add the component to the solution first.");
     }
+
+    /// <summary>
+    /// A copy of the document without the variables and connection references the target does not hold yet,
+    /// and the names removed.
+    /// </summary>
+    /// <remarks>
+    /// For a dry run, which previews the apply before the import: a component the package adds is not in the
+    /// target, and apply refuses a file that names one. Only these two sections, because the package check
+    /// has already shown that each entry in them is in the package. A flow or step missing from the target
+    /// could as well be a stale name, so those stay and are reported as skipped.
+    /// </remarks>
+    public static (SettingsDocument Document, IReadOnlyList<string> NotInTarget) WithoutEntriesMissingFrom(
+        SettingsDocument document, SolutionInventory inventory)
+    {
+        var copy = SettingsFileReader.Parse(SettingsFileReader.Write(document));
+        var removed = new List<string>();
+
+        void Prune(string section, string nameProperty, ConfigurableComponentKind kind)
+        {
+            if (!copy.PassThrough.TryGetValue(section, out var node) || node is not JsonArray array) return;
+
+            foreach (var entry in array.OfType<JsonObject>().ToList())
+                if (entry[nameProperty]?.GetValue<string>() is { } name && inventory.Match(kind, name).NotFound)
+                {
+                    array.Remove(entry);
+                    removed.Add(name);
+                }
+        }
+
+        Prune(SettingsSectionEntries.EnvironmentVariables, "SchemaName", ConfigurableComponentKind.EnvironmentVariable);
+        Prune(SettingsSectionEntries.ConnectionReferences, "LogicalName", ConfigurableComponentKind.ConnectionReference);
+
+        return (copy, removed);
+    }
 }

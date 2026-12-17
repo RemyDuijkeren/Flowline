@@ -81,7 +81,7 @@ public class DeployCommandPostDeployTests
     {
         var active = DeployCommand.ResolveActiveServices(RegisteredServices(), new DeployCommand.Settings());
 
-        active.Should().HaveCount(6);
+        active.Should().HaveCount(7);
         active[0].Should().BeOfType<MissingComponentCheckService>();
         active[1].Should().BeOfType<SolutionCheckService>();
         active[2].Should().BeOfType<BackupService>();
@@ -89,9 +89,10 @@ public class DeployCommandPostDeployTests
         // Pre-import repair: the first service that writes to the target, so it sits after the backup
         // that gives it a restore point, and after orphan cleanup so cleanup classifies the target it
         // has always seen rather than one holding a record created seconds earlier.
-        active[4].Should().BeOfType<PluginPackageAssemblyRepairService>();
+        active[4].Should().BeOfType<SettingsApplyService>();
+        active[5].Should().BeOfType<PluginPackageAssemblyRepairService>();
         // KTD3: after orphan cleanup, so the verdict describes the state the deploy actually leaves.
-        active[5].Should().BeOfType<PluginPackageAssemblyCheckService>();
+        active[6].Should().BeOfType<PluginPackageAssemblyCheckService>();
     }
 
     // The repair writes, so ordering against the backup is load-bearing, not cosmetic: a failed create
@@ -174,7 +175,7 @@ public class DeployCommandPostDeployTests
         var active = DeployCommand.ResolveActiveServices(RegisteredServices(), settings);
 
         active[0].Should().BeOfType<MissingComponentCheckService>();
-        active.Should().HaveCount(5);
+        active.Should().HaveCount(6);
     }
 
     [Fact]
@@ -184,11 +185,12 @@ public class DeployCommandPostDeployTests
 
         var active = DeployCommand.ResolveActiveServices(RegisteredServices(), settings);
 
-        active.Should().HaveCount(4);
+        active.Should().HaveCount(5);
         active[0].Should().BeOfType<SolutionCheckService>();
         active[1].Should().BeOfType<OrphanCleanupService>();
-        active[2].Should().BeOfType<PluginPackageAssemblyRepairService>();
-        active[3].Should().BeOfType<PluginPackageAssemblyCheckService>();
+        active[2].Should().BeOfType<SettingsApplyService>();
+        active[3].Should().BeOfType<PluginPackageAssemblyRepairService>();
+        active[4].Should().BeOfType<PluginPackageAssemblyCheckService>();
     }
 
     // FIX A: skipping the gate means "no current verdict" — a report an earlier blocked run left for

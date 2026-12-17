@@ -404,6 +404,10 @@ namespace Flowline
                         ?? Directory.GetCurrentDirectory()));
             services.AddSingleton<OrphanCleanupService>();
             services.AddSingleton<IPostDeployService>(sp => sp.GetRequiredService<OrphanCleanupService>());
+            // After orphan cleanup, which can deactivate a workflow: the file's state has to win. Before the
+            // two package assembly services, which stay last. No skip flag, so ResolveActiveServices keeps it;
+            // it does nothing unless deploy was given --settings-file.
+            services.AddSingleton<IPostDeployService, SettingsApplyService>();
             // Pre-import only, and deliberately after the backup above: it is the first service that
             // writes to the target, so a restore point exists before it does. After orphan cleanup too,
             // so cleanup classifies the target it has always seen rather than one holding a record

@@ -4,6 +4,8 @@ using Flowline.Core.Environments;
 using System.Xml.Linq;
 using Flowline.Core;
 using Flowline.Core.Configure;
+using Flowline.Core.Console;
+using Flowline.Core.Models;
 using Spectre.Console;
 using Spectre.Console.Cli;
 
@@ -579,5 +581,135 @@ public static class SettingsSupport
                 $"No solution manifest at '{manifest}' — is '{folder}' an unpacked solution folder?");
 
         return DeployCommand.ParseSolutionManifest(XDocument.Load(manifest)).UniqueName;
+    }
+
+    /// <summary>
+    /// Reports every component on its own line, then the one summary line.
+    /// </summary>
+    /// <remarks>
+    /// Shared by <c>settings apply</c> and the apply deploy runs after an import, so both print the same lines.
+    /// Values never appear; names and states always do. A run whose only signal is an exit code leaves an
+    /// operator, or an agent, nothing to act on.
+    /// </remarks>
+    public static void Report(IAnsiConsole console, ApplyOutcome outcome, RunMode mode, string environment, bool finishLine = true)
+    {
+        foreach (var component in outcome.Components)
+        {
+            var name = Markup.Escape(component.Name);
+            switch (component.Outcome)
+            {
+                case ComponentOutcomeKind.Applied when mode.IsReportOnly() && component.Detail == ComponentValueWriter.WouldClearDetail:
+                    console.Info(BuildWouldClearLine(component.Name));
+                    break;
+                case ComponentOutcomeKind.Applied when mode.IsReportOnly():
+                    console.Info(BuildWouldChangeLine(component.Name));
+                    break;
+                case ComponentOutcomeKind.Applied when component.Detail == ComponentValueWriter.ClearedDetail:
+                    console.Ok(BuildClearedLine(component.Name));
+                    break;
+                case ComponentOutcomeKind.Applied:
+                    console.Ok(BuildUpdatedLine(component.Name, component.WasSuspended));
+                    break;
+                case ComponentOutcomeKind.Unchanged:
+                    console.Verbose($"{name} already matches");
+                    break;
+                case ComponentOutcomeKind.Skipped:
+                    console.Skip(Markup.Escape(component.Detail ?? $"{component.Name} skipped"));
+                    break;
+                case ComponentOutcomeKind.Failed:
+                    console.Error(Markup.Escape(
+                        component.Detail ?? BuildFailedLine(component.Name)));
+                    break;
+            }
+        }
+
+        foreach (var empty in outcome.EmptyConnectionIds ?? [])
+            console.Warning(Markup.Escape(BuildEmptyConnectionIdWarning(empty.Name, empty.HasBinding)));
+
+        if (outcome.Ownership is { } ownership)
+            ReportOwnership(console, ownership, mode);
+
+        foreach (var undeclared in outcome.Undeclared)
+            console.Verbose($"Not recorded in the settings file: {Markup.Escape(undeclared)}");
+
+        if (outcome.Undeclared.Count > 0)
+            console.Warning(BuildUndeclaredWarning(outcome.Undeclared.Count));
+
+        // Once for the run, not once per form: a release that switches six forms on one table needs one
+        // publish, and six identical lines would read as six problems.
+        if (outcome.TablesNeedingPublish.Count > 0)
+        {
+            var failures = outcome.PublishFailures ?? [];
+
+            if (failures.Count > 0)
+                console.Warning(Markup.Escape(BuildPublishFailedLine(
+                    [.. failures.Select(f => f.Table)], failures[0].Detail)));
+
+            var published = outcome.TablesNeedingPublish
+                .Where(t => !failures.Any(f => string.Equals(f.Table, t, StringComparison.OrdinalIgnoreCase)))
+                .ToArray();
+
+            if (published.Length > 0)
+            {
+                console.Ok(Markup.Escape(BuildPublishedLine(published)));
+                console.Verbose(Markup.Escape(BuildPublishScopeNote(published)));
+            }
+        }
+        else if (outcome.ReportOnly && outcome.Components.Any(c =>
+                     c is { Kind: ConfigurableComponentKind.Form, Outcome: ComponentOutcomeKind.Applied }))
+        {
+            console.Info(Markup.Escape(BuildWouldPublishLine(
+                [.. outcome.Components
+                    .Where(c => c is { Kind: ConfigurableComponentKind.Form, Outcome: ComponentOutcomeKind.Applied })
+                    .Select(c => c.Table).OfType<string>()
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Order(StringComparer.OrdinalIgnoreCase)])));
+        }
+
+        console.Info(outcome.SummaryLine());
+
+        // An interrupted run must not sign off as if it finished the file. The components above are what it
+        // reached, and re-running is safe, so that is the whole message.
+        if (outcome.Cancelled)
+        {
+            console.Warning(BuildCancelledMessage(environment));
+            return;
+        }
+
+        // One finish line, always last. A real apply used to end on the summary and never reach one.
+        // Deploy has its own, so it asks for none.
+        if (!finishLine) return;
+
+        console.Done(mode.IsReportOnly()
+            ? BuildDryRunCompleteMessage(environment)
+            : BuildAppliedMessage(environment));
+    }
+
+    static void ReportOwnership(IAnsiConsole console, OwnershipOutcome ownership, RunMode mode)
+    {
+        if (ownership.Problem == OwnerProblem.NotFound)
+            console.Error(BuildOwnerNotFoundLine(ownership.Declared!));
+        else if (ownership.Problem == OwnerProblem.Disabled)
+            console.Error(BuildOwnerDisabledLine(ownership.Owner!.Name));
+
+        foreach (var reassignment in ownership.Reassignments)
+        {
+            if (reassignment.Outcome == ComponentOutcomeKind.Failed)
+            {
+                console.Error(Markup.Escape(reassignment.Detail ?? BuildFailedLine(reassignment.Name)));
+                continue;
+            }
+
+            var line = BuildReassignedLine(reassignment.Name, reassignment.FromOwner,
+                reassignment.ToOwner ?? ownership.Owner?.Name ?? "", mode.IsReportOnly());
+            if (mode.IsReportOnly()) console.Info(line);
+            else console.Ok(line);
+        }
+
+        if (ownership is { Problem: OwnerProblem.None, Owner.IsApplicationUser: true })
+            console.Info(BuildApplicationOwnerLicensingLine(ownership.Owner.Name));
+
+        if (ownership.HintOwners.Count > 0)
+            console.Warning(BuildOwnerHint(ownership.HintOwners, ownerDeclared: ownership.Declared is not null));
     }
 }

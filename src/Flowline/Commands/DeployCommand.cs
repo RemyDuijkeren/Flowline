@@ -352,7 +352,8 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             // leaves dataverseSolutionFolder unresolved (no solution file needed there) — the provenance
             // lookup then reads every entry as Undetermined rather than guessing a path.
             var checkoutSolutionSrcRoot = dataverseSolutionFolder != null ? Path.Combine(dataverseSolutionFolder, "src") : null;
-            var postDeployContext = new PostDeployContext(service, solutionInfo, runMode, packagePath, tmpUnpackDir, RuntimeOptions.HasForce("delete-orphans"), checkoutSolutionSrcRoot);
+            var postDeployContext = new PostDeployContext(service, solutionInfo, runMode, packagePath, tmpUnpackDir, RuntimeOptions.HasForce("delete-orphans"), checkoutSolutionSrcRoot,
+                settingsDocument, settingsFileName, targetEnv.DisplayName);
 
             var activeServices = ResolveActiveServices(postDeployServices, settings);
 
@@ -413,7 +414,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     Console.Warning($"Deploy finished with {postImportFindings} post-import {(postImportFindings == 1 ? "finding" : "findings")} — see above.");
                     return (int)resolvedExitCode;
                 case ExitCode.Inconclusive:
-                    Console.Warning("Deploy landed, but verification couldn't complete — see above.");
+                    Console.Warning("Deploy landed, but a check or the settings apply couldn't complete. See above.");
                     return (int)ExitCode.Inconclusive;
             }
 
