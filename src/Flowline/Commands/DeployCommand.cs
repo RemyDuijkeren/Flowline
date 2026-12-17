@@ -191,7 +191,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         IOrganizationServiceAsync2 service = null!;
         var packagePath = settings.Path!;
         SettingsDocument? settingsDocument = null;
-        var settingsFileName = "";
+        string? settingsFileName = null;
 
         foreach (var step in PlanSteps(route, settings.DryRun, settings.SettingsFile is not null))
         {
@@ -209,7 +209,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
                     var settingsPath = Path.GetFullPath(settings.SettingsFile!);
                     settingsFileName = ConsolePath.FormatRelativePath(settingsPath, RootFolder, markup: false);
                     settingsDocument = ReadSettingsFile(settingsPath, settingsFileName, Environment.GetEnvironmentVariable,
-                        IsInteractive() ? AskForSettingValue : null);
+                        IsInteractive() ? (name, usedBy) => SettingsSupport.AskForValue(Console, name, usedBy) : null);
                     break;
 
                 case DeployStep.ReadManifest:
@@ -344,7 +344,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
 
             // Before backup and import: a declared component the package lacks stops the deploy here.
             if (settingsDocument is not null)
-                DeploySettingsFile.ValidateAgainstPackage(settingsDocument, tmpUnpackDir, settingsFileName);
+                DeploySettingsFile.ValidateAgainstPackage(settingsDocument, tmpUnpackDir, settingsFileName!);
 
             var solutionInfo = new DeploySolutionInfo(sln.UniqueName, targetEnv.EnvironmentUrl!, sln.IncludeManaged, existingSolutionInTarget);
             // KTD2: the checkout's own src/ — distinct from tmpUnpackDir above (the actually-imported
@@ -636,10 +636,6 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
         ConfigureApplyService.ValidateDeclaredValues(document, displayName);
         return document;
     }
-
-    string AskForSettingValue(string name, IReadOnlyList<string> usedBy) =>
-        Console.Prompt(new TextPrompt<string>(FlowlineConsoleExtensions.Question(
-            $"Value for {Markup.Escape(name)} ({Markup.Escape(string.Join(", ", usedBy))}):")).Secret());
 
     // The resolved file may hold secrets: it lives in a private folder, owner-only from the moment it is
     // created, and the folder goes away whether pac succeeds, fails or is cancelled.

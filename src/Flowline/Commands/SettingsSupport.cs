@@ -591,6 +591,11 @@ public static class SettingsSupport
     /// Values never appear; names and states always do. A run whose only signal is an exit code leaves an
     /// operator, or an agent, nothing to act on.
     /// </remarks>
+    /// <summary>Asks at the terminal for the value of an unset <c>${NAME}</c>, with the input hidden.</summary>
+    public static string AskForValue(IAnsiConsole console, string name, IReadOnlyList<string> usedBy) =>
+        console.Prompt(new TextPrompt<string>(FlowlineConsoleExtensions.Question(
+            $"Value for {Markup.Escape(name)} ({Markup.Escape(string.Join(", ", usedBy))}):")).Secret());
+
     public static void Report(IAnsiConsole console, ApplyOutcome outcome, RunMode mode, string environment, bool finishLine = true)
     {
         foreach (var component in outcome.Components)

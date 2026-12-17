@@ -51,7 +51,7 @@ public class SettingsApplyCommand(
         // without making anyone wait for a connection first.
         var document = SettingsValueReferences.Resolve(
             SettingsFileReader.Read(location.Path), Environment.GetEnvironmentVariable,
-            IsInteractive() ? AskForValue : null);
+            IsInteractive() ? (name, usedBy) => SettingsSupport.AskForValue(Console, name, usedBy) : null);
 
         var fileName = ConsolePath.FormatRelativePath(location.Path, RootFolder, markup: false);
         ConfigureApplyService.ValidateDeclaredValues(document, fileName);
@@ -72,8 +72,4 @@ public class SettingsApplyCommand(
 
         return (int)outcome.ExitCode;
     }
-
-    string AskForValue(string name, IReadOnlyList<string> usedBy) =>
-        Console.Prompt(new TextPrompt<string>(FlowlineConsoleExtensions.Question(
-            $"Value for {Markup.Escape(name)} ({Markup.Escape(string.Join(", ", usedBy))}):")).Secret());
 }
