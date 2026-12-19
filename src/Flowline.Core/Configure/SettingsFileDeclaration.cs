@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Flowline.Core.Models;
 
 namespace Flowline.Core.Configure;
@@ -55,13 +56,24 @@ public static class SettingsFileDeclaration
         return true;
     }
 
-    /// <summary>Stops the file declaring anything about this component's state.</summary>
+    /// <summary>Stops the file declaring anything about this component: its state or its value.</summary>
     /// <remarks>
     /// Removing is not the same as declaring the opposite: it hands the component back to whatever the
     /// environment and the next deploy make of it.
     /// </remarks>
-    public static bool RemoveState(SettingsDocument document, ConfigurableComponentKind kind, string name)
+    public static bool Remove(SettingsDocument document, ConfigurableComponentKind kind, string name)
     {
+        if (ValueSectionFor(kind) is { } values)
+        {
+            if (!document.PassThrough.TryGetValue(values.Section, out var node) || node is not JsonArray array)
+                return false;
+
+            var entry = array.OfType<JsonObject>().FirstOrDefault(e =>
+                string.Equals(e[values.NameProperty]?.GetValue<string>(), name, StringComparison.OrdinalIgnoreCase));
+
+            return entry is not null && array.Remove(entry);
+        }
+
         if (SectionFor(document, kind) is not { } section) return false;
 
         var found = section.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
@@ -78,9 +90,19 @@ public static class SettingsFileDeclaration
     /// <summary>Makes the file declare this value, adding the entry when it is not there.</summary>
     /// <remarks>A cleared value is declared as <c>null</c>, as a settings file writes it.</remarks>
     public static bool DeclareValue(
-        SettingsDocument document, ConfigurableComponentKind kind, string name, string value) =>
-        SettingsFileGaps.Fill(document, new SettingsGap(GapKindFor(kind), name),
-            value == SingleComponentService.ClearValue ? null : value);
+        SettingsDocument document, ConfigurableComponentKind kind, string name, string value)
+    {
+        if (ValueSectionFor(kind) is not { } section) return false;
+
+        var declared = value == SingleComponentService.ClearValue ? null : value;
+        if (SettingsFileGaps.Fill(document, new SettingsGap(GapKindFor(kind), name), declared)) return true;
+
+        if (!document.PassThrough.TryGetValue(section.Section, out var node) || node is not JsonArray array)
+            document.PassThrough[section.Section] = array = [];
+
+        array.Add(new JsonObject { [section.NameProperty] = name, [section.ValueProperty] = declared });
+        return true;
+    }
 
     /// <summary>The typed state section for a class, or <c>null</c> when the file has none.</summary>
     static IList<ComponentStateEntry>? SectionFor(SettingsDocument document, ConfigurableComponentKind kind) =>

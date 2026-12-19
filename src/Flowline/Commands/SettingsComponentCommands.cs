@@ -452,7 +452,7 @@ public abstract class SettingsComponentCommandBase<TSettings>(
         if (answer == Leave) return;
 
         var changed = answer == Remove
-            ? SettingsFileDeclaration.RemoveState(document, kind, name)
+            ? SettingsFileDeclaration.Remove(document, kind, name)
             : writtenValue is not null
                 ? SettingsFileDeclaration.DeclareValue(document, kind, name, writtenValue)
                 : SettingsFileDeclaration.DeclareState(document, kind, name, writtenEnabled == true);

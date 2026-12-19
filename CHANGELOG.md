@@ -7,12 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Interactive `settings set` can now add a variable or connection reference the settings file doesn't mention, and stop declaring one, instead of saying it couldn't record it.
+
 ## [0.23.0] - 2026-12-19
 
 ### Added
 
 - Settings files take a `ProcessOwner`: `settings apply` reassigns every cloud flow and classic workflow in the solution to that user or application user. See [Process owner](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#process-owner).
-- Settings files can take values from environment variables: `${NAME}` in a variable `Value` or a connection reference `ConnectionId`. An unset one stops the run with exit 15. See [Values from environment variables](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#values-from-environment-variables).
+- Settings files can take values from shell variables: `${NAME}` in a variable `Value` or a connection reference `ConnectionId`. An unset one stops the run with exit 15. See [Values from shell variables](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#values-from-shell-variables).
 - `deploy --settings-file <path>` imports with the settings file and applies it in the same run. See [Applying settings after a deploy](https://github.com/RemyDuijkeren/Flowline/wiki/08-Deploy#applying-settings-after-a-deploy).
 - `deploy` to a role ends by suggesting `flowline settings apply <role>` when that role has a settings file.
 - `settings set <env> <name> --value null` clears a variable's value so its default applies. At a terminal, clearing is one of the choices.
