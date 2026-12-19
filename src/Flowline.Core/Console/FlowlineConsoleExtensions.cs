@@ -68,7 +68,7 @@ public static class FlowlineConsoleExtensions
     }
 
     /// <summary>
-    /// Prompts the user with a confirmation, or automatically accepts if --force &lt;specifier&gt; (or --force all) is
+    /// Prompts the user with a confirmation, or automatically accepts if --force &lt;specifier&gt; is
     /// specified. In non-interactive mode without --force, throws instead of prompting.
     /// </summary>
     public static bool Confirm(this IAnsiConsole console, string prompt, bool defaultValue, FlowlineRuntimeOptions? options, string specifier) =>

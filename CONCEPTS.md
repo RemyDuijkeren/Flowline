@@ -87,7 +87,7 @@ One kind of asset `push` builds and syncs into DEV, such as plugin assemblies or
 ## CLI Force Flag
 
 ### Force specifier
-The required value passed to `--force`/`-f` (e.g. `--force recreate-assembly`) naming exactly which destructive or overwrite hazard to approve on the invoked command. Each command exposes only the specifier values for the hazards it can hit; `all` approves every hazard the invoked command has, including the shared `config` value where present. Bare `--force` with no value is always a parse error — there is no blanket approval by omission.
+The required value passed to `--force`/`-f` (e.g. `--force recreate-assembly`) naming exactly which destructive or overwrite hazard to approve on the invoked command. Each command exposes only the specifier values for the hazards it can hit. There is no catch-all value: each hazard is approved by name, repeating `--force` for several. Bare `--force` with no value is always a parse error — there is no blanket approval by omission.
 
 ## Auth
 

@@ -12,7 +12,7 @@ public class FlowlineSettings : CommandSettings
 
     // Shared by clone/configure/drift/generate/init — their only force-gated hazard is the cross-cutting
     // config-overwrite check (SettingsConsoleExtensions.Confirm), so their vocabulary is identical.
-    internal static readonly string[] ConfigOnlyValidSpecifiers = ["config", "all"];
+    internal static readonly string[] ConfigOnlyValidSpecifiers = ["config"];
 
     internal static void ValidateForce(string[] force, string[] validSpecifiers, string commandName)
     {

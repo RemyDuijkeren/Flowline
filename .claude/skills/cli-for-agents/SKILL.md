@@ -63,13 +63,13 @@ console.ConfirmGated(
 ## 3. `--force` is scoped and repeatable — not a boolean, and there is no `--yes`
 
 Generic CLI advice says "add `--force` to skip confirmation". Flowline's is narrower on
-purpose: `-f|--force <SPECIFIER>`, repeatable, `all` for everything the command gates
+purpose: `-f|--force <SPECIFIER>`, repeatable, with no catch-all value
 ([DataverseSettings.cs](../../../src/Flowline/Settings/DataverseSettings.cs)). It is declared on the
 Dataverse settings only, so a command with nothing to force doesn't list it in help.
 
 - Read it with `settings.HasForce("<specifier>")` — never `settings.Force.Any()`.
 - An opt-in helper action (pull's `--tidy-connrefs`) gets its own boolean flag, not a `--force`
-  specifier, so `--force all` keeps its meaning.
+  specifier.
 - New hazard → new specifier, added to that command's `ValidForceSpecifiers` override
   ([PushCommand.cs:467-469](../../../src/Flowline/Commands/PushCommand.cs#L467-L469),
   [DeployCommand.cs:95-96](../../../src/Flowline/Commands/DeployCommand.cs#L95-L96),

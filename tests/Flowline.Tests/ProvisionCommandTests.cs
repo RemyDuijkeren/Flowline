@@ -139,7 +139,7 @@ public class ProvisionCommandTests
 
         act.Should().Throw<FlowlineException>()
             .Where(e => e.ExitCode == ExitCode.ValidationFailed
-                && e.Message.Contains("overwrite") && e.Message.Contains("config") && e.Message.Contains("all"));
+                && e.Message.Contains("overwrite") && e.Message.Contains("config") && !e.Message.Contains("all"));
     }
 
     [Fact]
@@ -173,12 +173,12 @@ public class ProvisionCommandTests
     }
 
     [Fact]
-    public void HasForce_All_ApprovesOverwrite()
+    public void ForceAll_IsRejected_AndApprovesNothing()
     {
-        var settings = new ProvisionCommand.Settings { Force = ["all"] };
-        var options = new FlowlineRuntimeOptions { Force = settings.Force };
+        var act = () => FlowlineSettings.ValidateForce(["all"], ProvisionCommand.ValidSpecifiers, "provision");
 
-        options.HasForce("overwrite").Should().BeTrue();
+        act.Should().Throw<FlowlineException>().Where(e => e.ExitCode == ExitCode.ValidationFailed);
+        new FlowlineRuntimeOptions { Force = ["all"] }.HasForce("overwrite").Should().BeFalse();
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class ProvisionCommandTests
         ProvisionCommand.ResolveCopyType(role, requested).Should().Be(expected);
     }
 
-    // AE7: existing target, no TTY, no --force overwrite -> exit 17 naming --force overwrite; --force all
+    // AE7: existing target, no TTY, no --force overwrite -> exit 17 naming --force overwrite; --force overwrite
     // proceeds without prompting. Exercises the exact call ProvisionCommand makes (ConfirmAsync with the
     // "overwrite" specifier), not just the generic gate mechanism.
     [Fact]
@@ -216,18 +216,6 @@ public class ProvisionCommandTests
 
         (await act.Should().ThrowAsync<FlowlineException>())
             .Where(e => e.ExitCode == ExitCode.ForceRequired && e.Message.Contains("--force overwrite"));
-    }
-
-    [Fact]
-    public async Task OverwriteGate_NonInteractive_ForceAll_ProceedsWithoutPrompting()
-    {
-        var settings = new ProvisionCommand.Settings { Force = ["all"] };
-        var options = new FlowlineRuntimeOptions { Force = settings.Force };
-        var prompt = ProvisionCommand.BuildOverwritePrompt("ContosoSales Dev");
-
-        var result = await new TestConsole().ConfirmAsync(prompt, false, options, "overwrite", CancellationToken.None);
-
-        result.Should().BeTrue();
     }
 
     [Fact]

@@ -269,7 +269,7 @@ public class ProfileResolutionServiceTests
         var profile = MakeProfile();
         var console = new TestConsole();
         var connector = new DataverseConnector(console, new HttpClient());
-        var svc = new ProfileResolutionService(console, connector, new FlowlineRuntimeOptions { Force = ["all"] })
+        var svc = new ProfileResolutionService(console, connector, new FlowlineRuntimeOptions { Force = ["config"] })
         {
             FindBestProfileOverride = _ => new ProfileFound(profile),
             IsProfileActiveOverride = _ => false,

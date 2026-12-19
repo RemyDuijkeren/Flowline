@@ -768,7 +768,7 @@ public class CloneCommandTests
         var act = () => FlowlineSettings.ValidateForce(settings.Force, FlowlineSettings.ConfigOnlyValidSpecifiers, "clone");
 
         act.Should().Throw<FlowlineException>()
-            .Where(e => e.ExitCode == ExitCode.ValidationFailed && e.Message.Contains("config") && e.Message.Contains("all"));
+            .Where(e => e.ExitCode == ExitCode.ValidationFailed && e.Message.Contains("config"));
     }
 
     [Fact]
@@ -779,15 +779,6 @@ public class CloneCommandTests
         var act = () => FlowlineSettings.ValidateForce(settings.Force, FlowlineSettings.ConfigOnlyValidSpecifiers, "clone");
 
         act.Should().NotThrow();
-    }
-
-    [Fact]
-    public void HasForce_All_ApprovesConfig()
-    {
-        var settings = new CloneCommand.Settings { Force = ["all"] };
-        var options = new FlowlineRuntimeOptions { Force = settings.Force };
-
-        options.HasForce("config").Should().BeTrue();
     }
 
     // ── Scaffolded AGENTS.md (U5) ───────────────────────────────────────────

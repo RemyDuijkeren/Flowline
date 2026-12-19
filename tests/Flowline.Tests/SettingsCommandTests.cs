@@ -274,7 +274,7 @@ public class SettingsCommandTests : IDisposable
     [Fact]
     public void ForceVocabulary_CarriesNoConfigureSpecificSpecifier()
     {
-        FlowlineSettings.ConfigOnlyValidSpecifiers.Should().BeEquivalentTo(["config", "all"]);
+        FlowlineSettings.ConfigOnlyValidSpecifiers.Should().BeEquivalentTo(["config"]);
     }
 
     // ── Capture destination ──────────────────────────────────────────────────

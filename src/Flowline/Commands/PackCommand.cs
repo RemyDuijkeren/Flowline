@@ -47,7 +47,7 @@ public class PackCommand(CommandServices services) : FlowlineCommand<PackCommand
 
     // "drift": a committed binary that differs from the local build output.
     // "dirty": uncommitted changes in the pack inputs, packed as they are on disk.
-    internal static readonly string[] ValidSpecifiers = ["drift", "dirty", "all"];
+    internal static readonly string[] ValidSpecifiers = ["drift", "dirty"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)

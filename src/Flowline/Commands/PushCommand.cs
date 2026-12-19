@@ -400,7 +400,7 @@ public sealed class PushCommand(CommandServices services, DataverseConnector dat
     // Every hazard either target can hit, because bare push runs both: a hazard's error names the
     // --force value that approves it, and that value has to work on the command that printed it.
     internal static readonly string[] ValidSpecifiers =
-        ["delete-orphans", "recreate-assembly", "delete-form-handlers", "config", "all"];
+        ["delete-orphans", "recreate-assembly", "delete-form-handlers", "config"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override bool IsGroupDefault => true;
@@ -817,7 +817,7 @@ public sealed class PushPluginsCommand(CommandServices services, DataverseConnec
         internal override bool AssemblyOnly => AssemblyOnlyFlag;
     }
 
-    internal static readonly string[] ValidSpecifiers = ["delete-orphans", "recreate-assembly", "config", "all"];
+    internal static readonly string[] ValidSpecifiers = ["delete-orphans", "recreate-assembly", "config"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override string NoProjectMessage =>
@@ -848,7 +848,7 @@ public sealed class PushWebResourcesCommand(CommandServices services, DataverseC
         internal override bool SkipPublish => NoPublish;
     }
 
-    internal static readonly string[] ValidSpecifiers = ["delete-form-handlers", "config", "all"];
+    internal static readonly string[] ValidSpecifiers = ["delete-form-handlers", "config"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override IReadOnlyCollection<string> CommandAliases => [Alias];

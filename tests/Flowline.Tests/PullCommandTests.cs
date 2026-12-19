@@ -58,7 +58,7 @@ public class PullCommandTests
 
         act.Should().Throw<FlowlineException>()
             .Where(e => e.ExitCode == ExitCode.ValidationFailed
-                && e.Message.Contains("dirty") && e.Message.Contains("config") && e.Message.Contains("all"));
+                && e.Message.Contains("dirty") && e.Message.Contains("config"));
     }
 
     [Fact]
@@ -69,16 +69,6 @@ public class PullCommandTests
         var act = () => FlowlineSettings.ValidateForce(settings.Force, PullCommand.ValidSpecifiers, "pull");
 
         act.Should().NotThrow();
-    }
-
-    [Fact]
-    public void HasForce_All_ApprovesDirtyAndConfigTogether()
-    {
-        var settings = new PullCommand.Settings { Force = ["all"] };
-        var options = new FlowlineRuntimeOptions { Force = settings.Force };
-
-        options.HasForce("dirty").Should().BeTrue();
-        options.HasForce("config").Should().BeTrue();
     }
 
     [Fact]

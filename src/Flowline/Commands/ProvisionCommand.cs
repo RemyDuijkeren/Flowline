@@ -44,7 +44,7 @@ public class ProvisionCommand(CommandServices services, EnvironmentTargetResolve
         public string? Suffix { get; set; }
     }
 
-    internal static readonly string[] ValidSpecifiers = ["overwrite", "config", "all"];
+    internal static readonly string[] ValidSpecifiers = ["overwrite", "config"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)

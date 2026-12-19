@@ -30,17 +30,9 @@ public class FlowlineSettingsTests
     }
 
     [Fact]
-    public void HasForce_IsCaseInsensitive_ForAllValue()
-    {
-        var options = new FlowlineRuntimeOptions { Force = ["ALL"] };
-
-        options.HasForce("config").Should().BeTrue();
-    }
-
-    [Fact]
     public void ValidateForce_IsCaseInsensitive_AcceptsMixedCaseValidValue()
     {
-        var act = () => FlowlineSettings.ValidateForce(["Config"], ["config", "all"], "clone");
+        var act = () => FlowlineSettings.ValidateForce(["Config"], ["config"], "clone");
 
         act.Should().NotThrow();
     }
@@ -48,7 +40,7 @@ public class FlowlineSettingsTests
     [Fact]
     public void ValidateForce_EmptyForce_DoesNotThrow()
     {
-        var act = () => FlowlineSettings.ValidateForce([], ["config", "all"], "clone");
+        var act = () => FlowlineSettings.ValidateForce([], ["config"], "clone");
 
         act.Should().NotThrow();
     }

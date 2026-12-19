@@ -24,6 +24,6 @@ public sealed class FlowlineRuntimeOptions
     public bool AutoSwitchProfile { get; set; }
     public bool NoCache { get; set; }
 
-    public bool HasForce(string specifier) =>
-        Force.Contains(specifier, StringComparer.OrdinalIgnoreCase) || Force.Contains("all", StringComparer.OrdinalIgnoreCase);
+    // No catch-all specifier: each hazard is approved by name, so approving one never approves a delete.
+    public bool HasForce(string specifier) => Force.Contains(specifier, StringComparer.OrdinalIgnoreCase);
 }

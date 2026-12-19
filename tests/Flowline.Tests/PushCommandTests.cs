@@ -869,7 +869,7 @@ public class PushCommandTests : IDisposable
         act.Should().Throw<FlowlineException>()
             .Where(e => e.ExitCode == ExitCode.ValidationFailed
                 && e.Message.Contains("delete-orphans") && e.Message.Contains("recreate-assembly")
-                && e.Message.Contains("delete-form-handlers") && e.Message.Contains("config") && e.Message.Contains("all"));
+                && e.Message.Contains("delete-form-handlers") && e.Message.Contains("config"));
     }
 
     [Fact]
@@ -892,22 +892,11 @@ public class PushCommandTests : IDisposable
         act.Should().NotThrow();
     }
 
-    [Fact]
-    public void ValidateForce_All_DoesNotThrow()
-    {
-        var settings = new PushCommand.Settings { Force = ["all"] };
-
-        var act = () => FlowlineSettings.ValidateForce(settings.Force, PushCommand.ValidSpecifiers, "push");
-
-        act.Should().NotThrow();
-    }
-
     // Each target accepts only the hazards it can hit; bare push runs both, so it accepts them all.
     [Theory]
     [InlineData("delete-orphans")]
     [InlineData("recreate-assembly")]
     [InlineData("config")]
-    [InlineData("all")]
     public void ValidateForce_PushPlugins_AcceptsItsOwnHazards(string value)
     {
         var act = () => FlowlineSettings.ValidateForce([value], PushPluginsCommand.ValidSpecifiers, "push plugins");
@@ -921,13 +910,12 @@ public class PushCommandTests : IDisposable
         var act = () => FlowlineSettings.ValidateForce(["delete-form-handlers"], PushPluginsCommand.ValidSpecifiers, "push plugins");
 
         act.Should().Throw<FlowlineException>()
-            .WithMessage("'delete-form-handlers' isn't a valid --force value for 'push plugins'. Use one of: delete-orphans, recreate-assembly, config, all.");
+            .WithMessage("'delete-form-handlers' isn't a valid --force value for 'push plugins'. Use one of: delete-orphans, recreate-assembly, config.");
     }
 
     [Theory]
     [InlineData("delete-form-handlers")]
     [InlineData("config")]
-    [InlineData("all")]
     public void ValidateForce_PushWebResources_AcceptsItsOwnHazards(string value)
     {
         var act = () => FlowlineSettings.ValidateForce([value], PushWebResourcesCommand.ValidSpecifiers, "push webresources");
@@ -941,7 +929,7 @@ public class PushCommandTests : IDisposable
         var act = () => FlowlineSettings.ValidateForce(["recreate-assembly"], PushWebResourcesCommand.ValidSpecifiers, "push webresources");
 
         act.Should().Throw<FlowlineException>()
-            .WithMessage("'recreate-assembly' isn't a valid --force value for 'push webresources'. Use one of: delete-form-handlers, config, all.");
+            .WithMessage("'recreate-assembly' isn't a valid --force value for 'push webresources'. Use one of: delete-form-handlers, config.");
     }
 
     [Fact]
@@ -962,18 +950,6 @@ public class PushCommandTests : IDisposable
         options.HasForce("delete-orphans").Should().BeTrue();
         options.HasForce("recreate-assembly").Should().BeFalse();
         options.HasForce("delete-form-handlers").Should().BeFalse();
-    }
-
-    [Fact]
-    public void HasForce_All_ApprovesEveryPushHazard()
-    {
-        var settings = new PushCommand.Settings { Force = ["all"] };
-        var options = new FlowlineRuntimeOptions { Force = settings.Force };
-
-        options.HasForce("delete-orphans").Should().BeTrue();
-        options.HasForce("recreate-assembly").Should().BeTrue();
-        options.HasForce("delete-form-handlers").Should().BeTrue();
-        options.HasForce("config").Should().BeTrue();
     }
 
     [Fact]

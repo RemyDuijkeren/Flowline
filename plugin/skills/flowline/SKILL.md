@@ -209,7 +209,7 @@ some cleanup failed.
   is one warning. `--tidy-connrefs` applies the cleanup before the export: at a terminal it asks;
   unattended it merges same-connection groups that have a settings file for every role and removes
   unused references, and only reports different-account groups and renames. It is a boolean flag, not
-  a `--force` specifier, so `--force all` does not turn it on. There is no `pull --dry-run`: a pull
+  a `--force` specifier. There is no `pull --dry-run`: a pull
   without the flag is the preview, and with `--bump none` it writes nothing to DEV. Copies of removed
   references stay in TEST/UAT/PROD, where `deploy` reports them as orphans.
 - `init`: `--env <role|url>` (DEV only), `--publisher-prefix <prefix>`, `--publisher-name`, `--display-name`.
@@ -233,14 +233,14 @@ command fails with the valid list.
 
 | Command | Valid specifiers |
 |---|---|
-| `push` | `delete-orphans`, `recreate-assembly`, `delete-form-handlers`, `config`, `all` |
-| `push plugins` | `delete-orphans`, `recreate-assembly`, `config`, `all` |
-| `push webresources` | `delete-form-handlers`, `config`, `all` |
-| `deploy` | `drift`, `first-import`, `delete-orphans`, `all` |
-| `pack` | `drift`, `all` |
-| `pull` | `dirty`, `config`, `all` |
-| `provision` | `overwrite`, `config`, `all` |
-| `clone`, `init`, `settings`, `drift`, `generate` | `config`, `all` |
+| `push` | `delete-orphans`, `recreate-assembly`, `delete-form-handlers`, `config` |
+| `push plugins` | `delete-orphans`, `recreate-assembly`, `config` |
+| `push webresources` | `delete-form-handlers`, `config` |
+| `deploy` | `drift`, `first-import`, `delete-orphans` |
+| `pack` | `drift`, `dirty` |
+| `pull` | `dirty`, `config` |
+| `provision` | `overwrite`, `config` |
+| `clone`, `init`, `settings`, `drift`, `generate` | `config` |
 
 `deploy`'s `delete-orphans` is narrower than `push`'s: it gates exactly one unattributable case (a
 Custom API with no plugin type) plus web-resource orphans. Everything else follows the table above.

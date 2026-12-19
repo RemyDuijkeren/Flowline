@@ -477,14 +477,14 @@ public class GenerateConfigJsonTests
 public class GenerateCommandForceTests
 {
     [Fact]
-    public void ValidateForce_UnrecognizedValue_ThrowsNamingConfigAndAll()
+    public void ValidateForce_UnrecognizedValue_ThrowsNamingConfig()
     {
         var settings = new GenerateCommand.Settings { Force = ["dirty"] };
 
         var act = () => FlowlineSettings.ValidateForce(settings.Force, FlowlineSettings.ConfigOnlyValidSpecifiers, "generate");
 
         act.Should().Throw<FlowlineException>()
-            .Where(e => e.ExitCode == ExitCode.ValidationFailed && e.Message.Contains("config") && e.Message.Contains("all"));
+            .Where(e => e.ExitCode == ExitCode.ValidationFailed && e.Message.Contains("config"));
     }
 
     [Fact]

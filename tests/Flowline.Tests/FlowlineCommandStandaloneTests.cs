@@ -178,7 +178,7 @@ public class FlowlineCommandStandaloneTests
         var command = MakeCommand();
         command.Standalone = true;
         command.SkipSetup = true;
-        command.ForceSpecifiers = ["delete-orphans", "all"];
+        command.ForceSpecifiers = ["delete-orphans"];
         var settings = new DataverseSettings { Force = ["bogus"] };
 
         var act = () => command.RunAsync(MakeContext("deploy"), settings, CancellationToken.None);

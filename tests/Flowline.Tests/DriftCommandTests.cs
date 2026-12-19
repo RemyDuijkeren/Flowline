@@ -74,7 +74,7 @@ public class DriftCommandTests
         var act = () => FlowlineSettings.ValidateForce(settings.Force, FlowlineSettings.ConfigOnlyValidSpecifiers, "drift");
 
         act.Should().Throw<FlowlineException>()
-            .Where(e => e.ExitCode == ExitCode.ValidationFailed && e.Message.Contains("config") && e.Message.Contains("all"));
+            .Where(e => e.ExitCode == ExitCode.ValidationFailed && e.Message.Contains("config"));
     }
 
     [Fact]

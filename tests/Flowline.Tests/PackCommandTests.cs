@@ -22,9 +22,9 @@ public class PackCommandTests : IDisposable
     }
 
     [Fact]
-    public void ValidSpecifiers_AreDriftDirtyAndAllOnly()
+    public void ValidSpecifiers_AreDriftAndDirtyOnly()
     {
-        PackCommand.ValidSpecifiers.Should().BeEquivalentTo("drift", "dirty", "all");
+        PackCommand.ValidSpecifiers.Should().BeEquivalentTo("drift", "dirty");
     }
 
     // --unmanaged is this run only: the saved setting must not change.

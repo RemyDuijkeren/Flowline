@@ -16,7 +16,7 @@ public class DeployCommandForceTests
 
         act.Should().Throw<FlowlineException>()
             .Where(e => e.ExitCode == ExitCode.ValidationFailed
-                && e.Message.Contains("drift") && e.Message.Contains("first-import") && e.Message.Contains("all"));
+                && e.Message.Contains("drift") && e.Message.Contains("first-import") && !e.Message.Contains("all"));
     }
 
     [Fact]
@@ -41,13 +41,12 @@ public class DeployCommandForceTests
     }
 
     [Fact]
-    public void HasForce_All_ApprovesDriftAndFirstImportTogether()
+    public void HasForce_All_ApprovesNothing()
     {
-        var settings = new DeployCommand.Settings { Force = ["all"] };
-        var options = new FlowlineRuntimeOptions { Force = settings.Force };
+        var options = new FlowlineRuntimeOptions { Force = ["all"] };
 
-        options.HasForce("drift").Should().BeTrue();
-        options.HasForce("first-import").Should().BeTrue();
+        options.HasForce("drift").Should().BeFalse();
+        options.HasForce("delete-orphans").Should().BeFalse();
     }
 
     [Fact]

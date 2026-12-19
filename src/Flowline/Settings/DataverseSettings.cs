@@ -12,7 +12,7 @@ public class DataverseSettings : FlowlineSettings
     // Here rather than on FlowlineSettings: every command with a force-gated hazard is a Dataverse
     // command, and diff, scaffold, sln add and status would otherwise list a flag they always reject.
     [CommandOption("-f|--force <SPECIFIER>")]
-    [Description("Approve a specific hazard by name for this command; repeatable. Pass 'all' for everything this command gates. An invalid value lists the valid ones.")]
+    [Description("Approve a specific hazard by name for this command; repeatable. An invalid value lists the valid ones.")]
     public string[] Force { get; set; } = [];
 
     [CommandOption("--no-cache")]

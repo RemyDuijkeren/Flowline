@@ -94,11 +94,13 @@ public class FlowlineConsoleExtensionsTests
     }
 
     [Fact]
-    public void Confirm_NonInteractive_ForceContainsAll_ReturnsTrueWithoutPrompting()
+    public void Confirm_NonInteractive_ForceAll_DoesNotApprove()
     {
         var options = new FlowlineRuntimeOptions { Force = ["all"] };
 
-        new TestConsole().Confirm("Overwrite it?", false, options, "config").Should().BeTrue();
+        var act = () => new TestConsole().Confirm("Overwrite it?", false, options, "config");
+
+        act.Should().Throw<FlowlineException>().Where(e => e.ExitCode == ExitCode.ForceRequired);
     }
 
     [Fact]

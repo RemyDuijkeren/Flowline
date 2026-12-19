@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `deploy --settings-file <path>` imports with the settings file and applies it in the same run. The file is checked before anything is packed: an empty `Value` exits 11, an unset `${NAME}` exits 15, and so does a variable or connection reference the package doesn't contain. pac gets a copy with `${NAME}` resolved and `null` values left out, written owner-only to a temp folder that is removed afterwards. After the import, `settings apply` runs over the file: owner and component state, and a `null` clears its value. A failed write exits 18. `--dry-run` previews the apply against the environment as it is before the import.
 - Without `--settings-file`, `deploy` to a role ends by printing `flowline settings apply <role>` when the project has a settings file for that role.
 - `pack --unmanaged` packs the unmanaged zip from a managed project for one run, without changing the managed setting in `.flowline`.
-- `pack --force dirty` packs uncommitted changes in the pack inputs, so you can check that work packs before you commit it. It packs what `git add -A` would commit, warns with the changed files, and the zip matches no commit. `--force all` includes it. `deploy` still needs a clean tree.
+- `pack --force dirty` packs uncommitted changes in the pack inputs, so you can check that work packs before you commit it. It packs what `git add -A` would commit, warns with the changed files, and the zip matches no commit. `deploy` still needs a clean tree.
 
 ### Changed
 
@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `deploy` prints one line naming the zip it imports and where it came from: the commit it was packed from, `--path`, or standalone. The separate standalone identity note is gone from `deploy`.
 - `deploy` now prints the same note as `pack` when a mapping file sits beside the cdsproj.
 - The DTAP gate reads the version from the zip on every route.
+
+### Removed
+
+- **Breaking:** `--force all` is gone. Approve each hazard by name and repeat the flag for several, for example `--force drift --force delete-orphans`. An invalid value lists the ones the command takes.
 
 ### Fixed
 

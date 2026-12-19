@@ -110,7 +110,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
 
     // "drift" is this command's local force hazard (skip drift validation) — distinct from the
     // unrelated `flowline drift` CLI command, which reports drift for any environment read-only.
-    internal static readonly string[] ValidSpecifiers = ["drift", "first-import", "delete-orphans", "all"];
+    internal static readonly string[] ValidSpecifiers = ["drift", "first-import", "delete-orphans"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     // U3: `--path` set and no `.flowline` found walking up from cwd. Settings-aware (KTD1, see base

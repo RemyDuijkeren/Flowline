@@ -45,14 +45,6 @@ public class PullConnectionReferencesTests
         captured!.TidyConnRefs.Should().BeTrue();
     }
 
-    [Fact]
-    public void Settings_ForceAll_DoesNotTurnOnTheTidy()
-    {
-        var settings = new PullCommand.Settings { Force = ["all"] };
-        settings.TidyConnRefs.Should().BeFalse();
-        PullCommand.ValidSpecifiers.Should().BeEquivalentTo(["dirty", "config", "all"]);
-    }
-
     sealed class CapturingCommand : Command<PullCommand.Settings>
     {
         public static Action<PullCommand.Settings>? OnExecute;

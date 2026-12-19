@@ -103,7 +103,7 @@ public class ProgramParsingTests
     {
         var app = BuildRealApp(out _);
 
-        var act = () => app.Run([.. command, "--force", "all"]);
+        var act = () => app.Run([.. command, "--force", "config"]);
 
         act.Should().Throw<CommandParseException>().WithMessage("*force*");
     }

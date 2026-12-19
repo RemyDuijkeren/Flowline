@@ -45,7 +45,7 @@ public class PullCommand(CommandServices services, EnvironmentTargetResolver env
         public bool TidyConnRefs { get; set; } = false;
     }
 
-    internal static readonly string[] ValidSpecifiers = ["dirty", "config", "all"];
+    internal static readonly string[] ValidSpecifiers = ["dirty", "config"];
     protected override string[] ValidForceSpecifiers => ValidSpecifiers;
 
     protected override async Task<int> ExecuteFlowlineAsync(CommandContext context, Settings settings, CancellationToken cancellationToken)
