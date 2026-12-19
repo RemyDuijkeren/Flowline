@@ -372,9 +372,11 @@ public abstract class SettingsComponentCommandBase<TSettings>(
             return;
         }
 
-        var declares = writtenValue is not null
-            ? declaredValue is { Length: > 0 }
-            : SettingsFileDeclaration.DeclaredState(document, kind, name) is not null;
+        var declares = writtenValue == SingleComponentService.ClearValue
+            ? SettingsFileDeclaration.DeclaresClear(document, kind, name)
+            : writtenValue is not null
+                ? declaredValue is { Length: > 0 }
+                : SettingsFileDeclaration.DeclaredState(document, kind, name) is not null;
 
         if (!ConfigureApplyService.WouldOverride(document, kind, name, writtenEnabled, writtenValue))
         {
@@ -431,9 +433,11 @@ public abstract class SettingsComponentCommandBase<TSettings>(
         bool? writtenEnabled, string? writtenValue, string file, string question, bool allowRemove,
         CancellationToken ct)
     {
-        var declare = writtenValue is not null
-            ? $"Set it to what's now in the environment"
-            : $"Declare it {(writtenEnabled == true ? "on" : "off")}";
+        var declare = writtenValue == SingleComponentService.ClearValue
+            ? "Declare it null, so the default applies"
+            : writtenValue is not null
+                ? "Set it to what's now in the environment"
+                : $"Declare it {(writtenEnabled == true ? "on" : "off")}";
 
         const string Remove = "Stop declaring it at all";
         const string Leave = "Leave the file alone";
@@ -501,8 +505,14 @@ public abstract class SettingsComponentCommandBase<TSettings>(
             case SingleComponentActionKind.Read:
                 Console.Info($"[bold]{name}[/] is {Markup.Escape(SettingsComponentOutcomes.DescribeCurrent(outcome))}");
                 break;
+            case SingleComponentActionKind.Applied when outcome.Detail == ComponentValueWriter.WouldClearDetail:
+                Console.Info(SettingsSupport.BuildWouldClearLine(outcome.Component.Name));
+                break;
             case SingleComponentActionKind.Applied when mode.IsReportOnly():
                 Console.Info(SettingsSupport.BuildWouldChangeLine(outcome.Component.Name));
+                break;
+            case SingleComponentActionKind.Applied when outcome.Detail == ComponentValueWriter.ClearedDetail:
+                Console.Ok(SettingsSupport.BuildClearedLine(outcome.Component.Name));
                 break;
             case SingleComponentActionKind.Applied:
                 Console.Ok(SettingsSupport.BuildUpdatedLine(outcome.Component.Name, outcome.WasSuspended));
@@ -1008,7 +1018,7 @@ public class SettingsSetCommand(
         public ValueType? Type { get; set; }
 
         [CommandOption("--value <value>")]
-        [Description("The value to set, or the connection id to bind. Omit to read the current one")]
+        [Description("The value to set, null to clear a variable's value so its default applies, or the connection id to bind. Omit to read the current one")]
         public string? Value { get; set; }
     }
 
@@ -1032,12 +1042,46 @@ public class SettingsSetCommand(
         CancellationToken ct) =>
         current.Component.Kind == ConfigurableComponentKind.ConnectionReference
             ? PromptForConnectionAsync(current, settings, environment, ct)
-            : PromptForTypedValueAsync("value", settings, ct);
+            : PromptForVariableValueAsync(current, settings, ct);
+
+    /// <summary>
+    /// Asks what to do with a variable that has a current value: type a new one, clear it, or leave it.
+    /// </summary>
+    /// <remarks>
+    /// Clearing is its own choice rather than a blank answer. Blank is what someone types to back out of
+    /// a prompt they did not mean to reach, and it must not delete a value. A variable with no current
+    /// value is already at its default, so it goes straight to the typed value.
+    /// </remarks>
+    async Task<bool> PromptForVariableValueAsync(SingleComponentOutcome current, Settings settings, CancellationToken ct)
+    {
+        if (current.PriorValue is not { Length: > 0 })
+            return await PromptForTypedValueAsync("value", settings, ct);
+
+        const string Type = "Type a new value";
+        const string Clear = "Clear it, so the default applies";
+        const string Leave = "Leave it as it is";
+
+        var answer = await CancellablePrompt.AskAsync(Console,
+            new SelectionPrompt<string>()
+                .Title(FlowlineConsoleExtensions.Question($"Change '{Markup.Escape(current.Component.Name)}':"))
+                .AddChoices(Type, Clear, Leave), ct);
+
+        switch (answer)
+        {
+            case Clear:
+                settings.Value = SingleComponentService.ClearValue;
+                return true;
+            case Type:
+                return await PromptForTypedValueAsync("value", settings, ct);
+            default:
+                return false;
+        }
+    }
 
     /// <summary>Asks for a value outright, for the kind whose values are not enumerable.</summary>
     /// <remarks>
-    /// Blank means leave it, not clear it. Clearing a value is not supported, and an empty answer is what
-    /// someone types to back out of a prompt they did not mean to reach.
+    /// Blank means leave it, not clear it: an empty answer is what someone types to back out of a prompt
+    /// they did not mean to reach. Clearing has its own choice.
     /// </remarks>
     async Task<bool> PromptForTypedValueAsync(string noun, Settings settings, CancellationToken ct)
     {

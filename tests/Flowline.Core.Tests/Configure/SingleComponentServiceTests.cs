@@ -173,6 +173,51 @@ public class SingleComponentServiceTests
         await service.DidNotReceive().CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
     }
 
+    // "null" clears an environment variable: its value row goes, so the default applies.
+    [Fact]
+    public async Task ReadOrWriteValue_NullOnEnvironmentVariable_DeletesTheValueRow()
+    {
+        var inventory = new SolutionInventory([Variable("cr123_ApiUrl")]);
+        var service = Service(environmentVariableValue: "https://old");
+
+        var outcome = await SingleComponentService.ReadOrWriteValueAsync(
+            service, inventory, [ConfigurableComponentKind.EnvironmentVariable], "cr123_ApiUrl",
+            desiredValue: SingleComponentService.ClearValue, RunMode.Normal, CancellationToken.None);
+
+        outcome.Action.Should().Be(SingleComponentActionKind.Applied);
+        outcome.Detail.Should().Be(ComponentValueWriter.ClearedDetail);
+        await service.Received(1).DeleteAsync("environmentvariablevalue", Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        await service.DidNotReceive().CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
+    }
+
+    // A variable with no value row is already at its default, so there is nothing to clear.
+    [Fact]
+    public async Task ReadOrWriteValue_NullOnVariableWithoutAValue_IsUnchanged()
+    {
+        var inventory = new SolutionInventory([Variable("cr123_ApiUrl")]);
+
+        var outcome = await SingleComponentService.ReadOrWriteValueAsync(
+            Service(), inventory, [ConfigurableComponentKind.EnvironmentVariable], "cr123_ApiUrl",
+            desiredValue: SingleComponentService.ClearValue, RunMode.Normal, CancellationToken.None);
+
+        outcome.Action.Should().Be(SingleComponentActionKind.Unchanged);
+    }
+
+    // A connection reference has no default to fall back to, so "null" is refused rather than written.
+    [Fact]
+    public async Task ReadOrWriteValue_NullOnConnectionReference_IsRefused()
+    {
+        var inventory = new SolutionInventory([Reference("cr123_shared_dataverse", "bound")]);
+        var service = Service();
+
+        var outcome = await SingleComponentService.ReadOrWriteValueAsync(
+            service, inventory, [ConfigurableComponentKind.ConnectionReference], "cr123_shared_dataverse",
+            desiredValue: SingleComponentService.ClearValue, RunMode.Normal, CancellationToken.None);
+
+        outcome.Action.Should().Be(SingleComponentActionKind.Skipped);
+        await service.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
+    }
+
     // A dry run returns the same outcome as a write and issues no update request.
     [Fact]
     public async Task ReadOrWriteState_DryRun_ReturnsSameOutcomeAsAWriteAndIssuesNoUpdate()

@@ -102,7 +102,8 @@ routine post-deploy step.
    and exits 18. Flowline's identity needs the Change Owner privilege on processes.
 
    To change a single component without the file, use `flowline settings toggle <env> <name> --on|--off`
-   or `flowline settings set <env> <name> --value <v>`. The environment comes first: a first argument
+   or `flowline settings set <env> <name> --value <v>`; `--value null` clears a variable's value so its
+   default applies. The environment comes first: a first argument
    that is neither a role nor a URL exits 15 before anything is read, and when the two were
    swapped the error prints the corrected line. Narrow either with `--type`: on `toggle` that is `flow`,
    `workflow`, `rule`, `bpf`, `action`, `plugin`, `form` or `view`; on `set`, `envvar` or `connref`. A

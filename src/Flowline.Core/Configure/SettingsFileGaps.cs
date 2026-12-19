@@ -83,7 +83,7 @@ public static class SettingsFileGaps
     /// of the file honours (R12a).
     /// </remarks>
     /// <returns><c>true</c> when the entry was found and set.</returns>
-    public static bool Fill(SettingsDocument document, SettingsGap gap, string value)
+    public static bool Fill(SettingsDocument document, SettingsGap gap, string? value)
     {
         var (section, nameProperty, valueProperty) = gap.Kind == SettingsGapKind.EnvironmentVariable
             ? (SettingsSectionEntries.EnvironmentVariables, "SchemaName", "Value")

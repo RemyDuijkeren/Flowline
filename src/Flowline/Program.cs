@@ -636,8 +636,9 @@ namespace Flowline
                         .WithExample("settings", "toggle", "prod", "contoso_AutoNumber", "--on");
 
                 settings.AddCommand<SettingsSetCommand>("set")
-                        .WithDescription("Set an environment variable's value or bind a connection reference, or read either. An empty value is refused. Every value at once: 'capture'.")
+                        .WithDescription("Set an environment variable's value or bind a connection reference, or read either. An empty value is refused; 'null' clears a variable's value so its default applies. Every value at once: 'capture'.")
                         .WithExample("settings", "set", "prod", "contoso_ApiUrl", "--value", "https://api.contoso.com")
+                        .WithExample("settings", "set", "test", "contoso_ApiUrl", "--value", "null")
                         .WithExample("settings", "set", "test", "--type", "connref")
                         .WithExample("settings", "set", "test", "contoso_ApiUrl");
             });

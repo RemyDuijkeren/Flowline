@@ -318,9 +318,10 @@ public sealed class ConfigureApplyService
             ReadValues(document, section, nameProperty, valueProperty)
                 .Any(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase)
                           && (v.Kind == DeclaredValueKind.Null
-                              ? nullClears
+                              ? nullClears && writtenValue != SingleComponentService.ClearValue
                               : v is { Kind: DeclaredValueKind.Text, Value: not "" }
-                                && !string.Equals(v.Value, writtenValue, StringComparison.Ordinal)));
+                                && (writtenValue == SingleComponentService.ClearValue
+                                    || !string.Equals(v.Value, writtenValue, StringComparison.Ordinal))));
 
         bool DisagreesOnState(IEnumerable<ComponentStateEntry> entries) =>
             entries.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)

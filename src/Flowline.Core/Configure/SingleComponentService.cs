@@ -138,6 +138,16 @@ public static class SingleComponentService
     /// <see cref="ExitCode.NotFound"/> when nothing in these classes matches <paramref name="name"/>;
     /// <see cref="ExitCode.ValidationFailed"/> when more than one does (R6, AE3).
     /// </exception>
+    /// <summary>
+    /// The value that clears an environment variable, so its default applies. The same word a settings
+    /// file uses, so <c>set</c> and the file say it the same way.
+    /// </summary>
+    /// <remarks>
+    /// Reserving it means the literal text <c>null</c> can't be set from the command line; a settings
+    /// file can still declare it, quoted.
+    /// </remarks>
+    public const string ClearValue = "null";
+
     public static async Task<SingleComponentOutcome> ReadOrWriteValueAsync(
         IOrganizationServiceAsync2 service,
         SolutionInventory inventory,
@@ -171,7 +181,19 @@ public static class SingleComponentService
         // file-apply path refuses an empty declared value too; a hand-typed one gets this refusal instead.
         if (desiredValue.Length == 0)
             return new SingleComponentOutcome(component, SingleComponentActionKind.Skipped,
-                Detail: $"'{component.Name}' can't be set to an empty value. Clearing a value isn't supported yet.");
+                Detail: component.Kind == ConfigurableComponentKind.EnvironmentVariable
+                    ? $"'{component.Name}' can't be set to an empty value. Use '{ClearValue}' to clear it, so its default applies."
+                    : $"'{component.Name}' can't be set to an empty value.");
+
+        if (desiredValue == ClearValue)
+        {
+            if (component.Kind != ConfigurableComponentKind.EnvironmentVariable)
+                return new SingleComponentOutcome(component, SingleComponentActionKind.Skipped,
+                    Detail: $"'{component.Name}' is a connection reference, which has no default to clear to. Bind it to another connection instead.");
+
+            return FromWrite(await ComponentValueWriter.ApplyEnvironmentVariableAsync(service, component, null, mode, ct)
+                .ConfigureAwait(false), component);
+        }
 
         var write = component.Kind == ConfigurableComponentKind.EnvironmentVariable
             ? await ComponentValueWriter.ApplyEnvironmentVariableAsync(service, component, desiredValue, mode, ct)

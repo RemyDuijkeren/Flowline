@@ -69,10 +69,18 @@ public static class SettingsFileDeclaration
         return found is not null && section.Remove(found);
     }
 
+    /// <summary>Whether the file declares this variable's value as <c>null</c>, which clears it.</summary>
+    public static bool DeclaresClear(SettingsDocument document, ConfigurableComponentKind kind, string name) =>
+        ValueSectionFor(kind) is { } section
+        && ConfigureApplyService.ReadValues(document, section.Section, section.NameProperty, section.ValueProperty)
+            .Any(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase) && v.Kind == DeclaredValueKind.Null);
+
     /// <summary>Makes the file declare this value, adding the entry when it is not there.</summary>
+    /// <remarks>A cleared value is declared as <c>null</c>, as a settings file writes it.</remarks>
     public static bool DeclareValue(
         SettingsDocument document, ConfigurableComponentKind kind, string name, string value) =>
-        SettingsFileGaps.Fill(document, new SettingsGap(GapKindFor(kind), name), value);
+        SettingsFileGaps.Fill(document, new SettingsGap(GapKindFor(kind), name),
+            value == SingleComponentService.ClearValue ? null : value);
 
     /// <summary>The typed state section for a class, or <c>null</c> when the file has none.</summary>
     static IList<ComponentStateEntry>? SectionFor(SettingsDocument document, ConfigurableComponentKind kind) =>

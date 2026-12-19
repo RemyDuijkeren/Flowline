@@ -41,6 +41,35 @@ public class ConfigureApplyServiceWouldOverrideTests
                 ConfigurableComponentKind.EnvironmentVariable, "contoso_ApiUrl", writtenValue: "https://api.contoso.com")
             .Should().BeFalse();
 
+    // `set --value null` clears a value. A file declaring null agrees; one declaring text, even the text
+    // "null", would write that text back.
+    [Fact]
+    public void AClearedVariable_AgreesWithADeclaredNull() =>
+        ConfigureApplyService.WouldOverride(
+                SettingsFileReader.Parse("""{ "EnvironmentVariables": [ { "SchemaName": "contoso_ApiUrl", "Value": null } ] }"""),
+                ConfigurableComponentKind.EnvironmentVariable, "contoso_ApiUrl", writtenValue: SingleComponentService.ClearValue)
+            .Should().BeFalse();
+
+    [Fact]
+    public void AClearedVariable_DisagreesWithADeclaredText() =>
+        ConfigureApplyService.WouldOverride(
+                WithValues("EnvironmentVariables", "SchemaName", "Value", ("contoso_ApiUrl", "null")),
+                ConfigurableComponentKind.EnvironmentVariable, "contoso_ApiUrl", writtenValue: SingleComponentService.ClearValue)
+            .Should().BeTrue();
+
+    [Fact]
+    public void AClearedVariable_IsRecordedInTheFileAsNull()
+    {
+        var document = WithValues("EnvironmentVariables", "SchemaName", "Value", ("contoso_ApiUrl", "https://old"));
+
+        SettingsFileDeclaration.DeclareValue(document, ConfigurableComponentKind.EnvironmentVariable, "contoso_ApiUrl",
+            SingleComponentService.ClearValue).Should().BeTrue();
+
+        SettingsFileReader.Write(document).Should().Contain("\"Value\": null");
+        SettingsFileDeclaration.DeclaresClear(document, ConfigurableComponentKind.EnvironmentVariable, "contoso_ApiUrl")
+            .Should().BeTrue();
+    }
+
     [Fact]
     public void AConnectionReferenceWithAnEmptyConnectionId_WouldNotBeApplied() =>
         ConfigureApplyService.WouldOverride(
