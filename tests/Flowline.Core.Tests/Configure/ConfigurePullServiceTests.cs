@@ -341,6 +341,28 @@ public class ConfigurePullServiceTests
             .Which.Should().Be(new ComponentStateEntry("order_processing", true));
     }
 
+    // A variable with no current value runs on its default. Capture says so with null, which apply leaves
+    // alone, so a fresh capture applies cleanly. Without a default there is nothing to run on: that is a gap,
+    // and "" keeps it one, so apply stops on it until someone fills it in.
+    [Theory]
+    [InlineData("https://default.invalid", true)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public async Task Build_AnUnsetVariable_IsNullWhenItHasADefault_AndEmptyWhenNot(string? defaultValue, bool expectNull)
+    {
+        var entryJson = defaultValue is null
+            ? """{ "SchemaName": "cr123_ApiUrl", "Value": "" }"""
+            : $$"""{ "SchemaName": "cr123_ApiUrl", "DefaultValue": "{{defaultValue}}", "Value": "" }""";
+        var skeleton = Doc($$"""{ "EnvironmentVariables": [ {{entryJson}} ] }""");
+
+        var result = await new ConfigurePullService().BuildAsync(
+            Service(), skeleton, null, new SolutionInventory([Variable("cr123_ApiUrl")]), CancellationToken.None);
+
+        var value = SettingsSectionEntries.In(result.Document, SettingsSectionEntries.EnvironmentVariables).Single()["Value"];
+        if (expectNull) value.Should().BeNull();
+        else value!.GetValue<string>().Should().BeEmpty();
+    }
+
     // pac's template carries more than the value. A capture fills the value and leaves the rest as pac wrote it.
     [Fact]
     public async Task Build_KeepsThePacTemplateFieldsAroundTheValue()

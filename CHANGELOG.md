@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** `settings apply` follows pac's rules for environment variables and connection references. A variable with an empty or missing `Value` stops the run with exit 11 before it connects, naming the file and every entry; it used to be skipped. A variable or connection reference the solution doesn't hold stops it with exit 15 before anything is written. `--dry-run` stops the same way. A `Value` of `" "` is written as given. An empty `ConnectionId` is still left alone, and the run now warns about it. Delete an entry to leave its component as it is.
 - `"Value": null` in a settings file removes the variable's current value, so its default applies. `--dry-run` reports it as would clear. pac rejects `null`, so apply such a file through `flowline settings apply` or `deploy --settings-file`.
+- `capture` writes `"Value": null` for a variable with no value in the environment and a default, so a captured file applies as it is. A variable with neither is still written as `""`, which `apply` stops on until you fill it in.
 - `capture` writes an empty `Value` for a secret stored in Dataverse, as `pac solution create-settings` does, instead of `<set-this-secret>`. Apply then stops with exit 11 on that empty value until you fill it or delete the entry; Flowline never writes a secret stored in Dataverse, so delete it and set the value in the maker portal. `settings apply` no longer recognizes `<set-this-secret>`. Guided fill no longer asks for secrets, nor for a value set to `null`.
 - `capture` and `pull` remove a variable or connection reference that left the solution from the settings file and name it, as `pac solution create-settings` does. Entries in the state sections are still kept.
 - Settings files can hold `//` and `/* */` comments, as pac allows.
@@ -28,10 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `deploy` prints one line naming the zip it imports and where it came from: the commit it was packed from, `--path`, or standalone. The separate standalone identity note is gone from `deploy`.
 - `deploy` now prints the same note as `pack` when a mapping file sits beside the cdsproj.
 - The DTAP gate reads the version from the zip on every route.
-
-### Removed
-
-- **Breaking:** `--force all` is gone. Approve each hazard by name and repeat the flag for several, for example `--force drift --force delete-orphans`. An invalid value lists the ones the command takes.
 
 ### Removed
 

@@ -132,7 +132,17 @@ public sealed class ConfigurePullService
             }
 
             var live = await ComponentValueWriter.FindValueRowAsync(service, match.Component.Id, ct).ConfigureAwait(false);
-            entry["Value"] = live?.GetAttributeValue<string>("value") ?? string.Empty;
+            if (live?.GetAttributeValue<string>("value") is { } value)
+            {
+                entry["Value"] = value;
+                continue;
+            }
+
+            // No current value: the environment runs on the default, and null says so, so a fresh capture
+            // applies cleanly. pac's template copies the solution's default into the entry. Without one there
+            // is nothing to run on, and "" keeps that a gap that apply stops on until someone fills it in.
+            var hasDefault = entry["DefaultValue"] is JsonValue d && d.TryGetValue<string>(out var text) && text.Length > 0;
+            entry["Value"] = hasDefault ? null : string.Empty;
         }
     }
 

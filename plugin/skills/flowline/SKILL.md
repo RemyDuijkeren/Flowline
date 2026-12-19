@@ -93,7 +93,8 @@ routine post-deploy step.
 
    `settings apply` follows pac's rules: an empty or missing `Value` exits 11 before connecting, and a
    variable or connection reference the solution doesn't hold exits 15 before any write. Delete an entry to
-   leave its component alone; `"Value": null` removes the value so the default applies. `${NAME}` and
+   leave its component alone; `"Value": null` removes the value so the default applies, and `capture` writes
+   it for a variable that has no value but has a default. `${NAME}` and
    `null` are Flowline's only; don't hand such a file to `pac solution import`.
 
    `"ProcessOwner": "<upn-or-application-id>"` in the file makes `settings apply` reassign every cloud flow
