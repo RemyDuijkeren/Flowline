@@ -91,7 +91,8 @@ public class SettingsApplyServiceTests
 
         outcome.Findings.Should().Be(1);
         DeployCommand.ResolvePostImportExitCode([outcome]).Should().Be(ExitCode.PartialSuccess);
-        _console.Output.Should().Contain("a_v");
+        _console.Output.Should().Contain("a_v")
+            .And.Contain("flowline settings apply https://target --settings-file settings.json");
     }
 
     [Fact]

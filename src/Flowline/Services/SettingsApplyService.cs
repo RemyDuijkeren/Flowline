@@ -73,7 +73,8 @@ public class SettingsApplyService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
-            console.Error($"The solution is imported, but its settings weren't applied. {Markup.Escape(ex.Message)}");
+            console.Error($"The solution is imported, but its settings weren't applied. {Markup.Escape(ex.Message)} " +
+                $"Fix that, then run 'flowline settings apply {Markup.Escape(context.Solution.EnvironmentUrl)} --settings-file {Markup.Escape(context.SettingsFileName ?? "<file>")}'.");
             return new PostDeployOutcome(1, false, ExitCode.PartialSuccess);
         }
     }
