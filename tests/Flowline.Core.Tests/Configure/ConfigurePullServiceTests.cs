@@ -465,10 +465,10 @@ public class ConfigurePullServiceTests
         ConfigurePullService.IsUnreadableSecret(Variable("cr123_ApiUrl")).Should().BeFalse();
     }
 
-    // A value typed in by hand against a variable Flowline will not manage. No care with the file would
-    // catch this one, so the definition's own type and store are checked too.
+    // Capture can't read a secret stored in Dataverse, but apply still writes one typed in by hand and lets
+    // Dataverse accept or refuse it.
     [Fact]
-    public async Task Apply_HandWrittenValueForAnUnreadableSecret_IsSkipped()
+    public async Task Apply_HandWrittenValueForADataverseStoredSecret_IsWritten()
     {
         var inventory = new SolutionInventory(
             [Variable("cr123_ApiKey", ConfigurePullService.SecretType, secretStore: 1)]);
@@ -481,9 +481,8 @@ public class ConfigurePullServiceTests
         var outcome = await new ConfigureApplyService()
             .ApplyAsync(service, document, inventory, RunMode.Normal, CancellationToken.None);
 
-        outcome.Skipped.Should().Be(1);
-        await service.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
-        await service.DidNotReceive().CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
+        outcome.Skipped.Should().Be(0);
+        await service.Received(1).UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
     }
 
     // A Key Vault-backed secret is a reference, not a secret, so it stays writable.

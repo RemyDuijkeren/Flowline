@@ -31,11 +31,11 @@ public static class ComponentValueWriter
     /// <inheritdoc cref="ClearedDetail"/>
     public const string WouldClearDetail = "would clear";
 
-    /// <summary>Sets an environment variable's value for this environment, unless doing so would write over a secret (R13).</summary>
+    /// <summary>Sets an environment variable's value for this environment.</summary>
     /// <param name="declaredValue">The value to write, or <c>null</c> to clear it: the value row is deleted so the definition's default applies again.</param>
     /// <remarks>
-    /// The definition's own type and store catch a value typed in by hand against a variable Flowline will
-    /// not manage, which no amount of care with the file could otherwise prevent.
+    /// Every type is written as given, a secret stored in Dataverse included: Dataverse decides what it
+    /// accepts, and its error is reported like any other failed write.
     /// </remarks>
     public static async Task<ComponentOutcome> ApplyEnvironmentVariableAsync(
         IOrganizationServiceAsync2 service,
@@ -44,10 +44,6 @@ public static class ComponentValueWriter
         RunMode mode,
         CancellationToken ct)
     {
-        if (ConfigurePullService.IsUnreadableSecret(component))
-            return new ComponentOutcome(component.Kind, component.Name, ComponentOutcomeKind.Skipped,
-                $"'{component.Name}' is a secret Flowline won't write — set it in the maker portal.");
-
         try
         {
             var existing = await FindValueRowAsync(service, component.Id, ct).ConfigureAwait(false);
@@ -108,10 +104,6 @@ public static class ComponentValueWriter
     /// it, and a caller with nothing to pass silently turned every apply into a write — which is what shipped
     /// first, and what made a file applied straight back to the environment it came from report Applied
     /// instead of Unchanged (AE1).
-    ///
-    /// Carries the same unreadable-secret check as the environment-variable writer above
-    /// (KTD6), so the two value writers cannot drift apart even though a connection reference carries a
-    /// connection identifier rather than a credential and never actually trips the secret check.
     /// </remarks>
     public static async Task<ComponentOutcome> ApplyConnectionReferenceAsync(
         IOrganizationServiceAsync2 service,
@@ -120,10 +112,6 @@ public static class ComponentValueWriter
         RunMode mode,
         CancellationToken ct)
     {
-        if (ConfigurePullService.IsUnreadableSecret(component))
-            return new ComponentOutcome(component.Kind, component.Name, ComponentOutcomeKind.Skipped,
-                $"'{component.Name}' is a secret Flowline won't write — set it in the maker portal.");
-
         if (string.Equals(component.CurrentValue, connectionId, StringComparison.OrdinalIgnoreCase))
             return new ComponentOutcome(component.Kind, component.Name, ComponentOutcomeKind.Unchanged);
 

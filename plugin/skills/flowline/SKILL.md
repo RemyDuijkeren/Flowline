@@ -87,9 +87,9 @@ routine post-deploy step.
    in, non-interactively it only counts them.
 
    Keep secrets out of the committed file: write `${NAME}` as a `Value` or `ConnectionId` and `settings apply`
-   reads environment variable `NAME`. Set every referenced variable before an unattended run; an unset one
-   exits 15 before anything is applied, and the error names each one. A variable of type Secret is still
-   skipped whatever the file holds; it is set in the maker portal.
+   reads shell variable `NAME`. Set every referenced variable before an unattended run; an unset one
+   exits 15 before anything is applied, and the error names each one. A Secret variable backed by Key Vault
+   takes its Key Vault reference as its `Value`, written like any other value.
 
    `settings apply` follows pac's rules: an empty or missing `Value` exits 11 before connecting, and a
    variable or connection reference the solution doesn't hold exits 15 before any write. Delete an entry to

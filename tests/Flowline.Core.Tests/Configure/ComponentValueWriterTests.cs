@@ -133,20 +133,17 @@ public class ComponentValueWriterTests
         outcome.Detail.Should().Contain("cr123_ApiUrl");
     }
 
-    // AE8: a secret Flowline could not safely pull must not be overwritten either — a fail-closed pull paired
-    // with a fail-open apply is no protection at all (R13). The guard now lives on the writer itself rather
-    // than only on the orchestrator that used to wrap it, so no caller can reach around it (KTD6).
+    // A secret stored in Dataverse is written like any other value: Dataverse decides whether it accepts it.
     [Fact]
-    public async Task EnvironmentVariable_UnreadableSecret_IsRefusedAndNothingReachesDataverse()
+    public async Task EnvironmentVariable_DataverseStoredSecret_IsSentToDataverse()
     {
         var service = ServiceReturning();
 
         var outcome = await ComponentValueWriter.ApplyEnvironmentVariableAsync(
             service, UnreadableSecretVariable(), "typed-in-by-hand", RunMode.Normal, CancellationToken.None);
 
-        outcome.Outcome.Should().Be(ComponentOutcomeKind.Skipped);
-        await service.DidNotReceive().UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
-        await service.DidNotReceive().CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
+        outcome.Outcome.Should().Be(ComponentOutcomeKind.Applied);
+        await service.Received(1).CreateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

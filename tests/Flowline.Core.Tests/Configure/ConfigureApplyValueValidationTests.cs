@@ -272,7 +272,7 @@ public class ConfigureApplyValueValidationTests
     }
 
     [Fact]
-    public async Task Apply_NullValueOnASecretFlowlineWontWrite_IsSkipped()
+    public async Task Apply_NullValueOnADataverseStoredSecret_IsCleared()
     {
         var service = Service(ValueRow("old"));
         var secret = new InventoryComponent(ConfigurableComponentKind.EnvironmentVariable, "flcr_Url", Guid.NewGuid(), null,
@@ -280,8 +280,8 @@ public class ConfigureApplyValueValidationTests
 
         var outcome = await Apply(service, ClearJson, new SolutionInventory([secret]));
 
-        outcome.Components.Single().Outcome.Should().Be(ComponentOutcomeKind.Skipped);
-        await NothingWritten(service);
+        outcome.Components.Single().Should().Match<ComponentOutcome>(c =>
+            c.Outcome == ComponentOutcomeKind.Applied && c.Detail == "cleared");
     }
 
     [Theory]

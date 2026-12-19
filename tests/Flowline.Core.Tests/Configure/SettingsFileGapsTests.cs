@@ -40,16 +40,7 @@ public class SettingsFileGapsTests
     {
         var gaps = SettingsFileGaps.Find(Parse(FileWithBlanks));
 
-        gaps.Select(g => g.Name).Should().Equal("contoso_ApiUrl", "contoso_Dataverse");
-    }
-
-    // Prompting for a secret would take one typed at a terminal and put it in a file the team commits.
-    // The capture already warns about these; the fill leaves them alone.
-    [Fact]
-    public void Find_SkipsASecretEntry()
-    {
-        SettingsFileGaps.Find(Parse(FileWithBlanks))
-            .Should().NotContain(g => g.Name == "contoso_ApiKey");
+        gaps.Select(g => g.Name).Should().Equal("contoso_ApiUrl", "contoso_ApiKey", "contoso_Dataverse");
     }
 
     // A null Value is a declared clear, not something left unfilled.
