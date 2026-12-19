@@ -7,36 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-19
+
 ### Added
 
-- Settings files take a `ProcessOwner`: a user's UPN or an application user's application ID. `settings apply` gives every cloud flow and classic workflow in the solution that owner, so flows stop depending on the person who imported them. A cloud flow keeps its state; a classic workflow that is on is turned off, reassigned and turned back on. An owner that is missing or disabled reassigns nothing and exits 18. `capture` never writes it. `capture` and `apply` name the owners when flows have more than one or a disabled one.
-- Settings files can take a value from an environment variable: write `${NAME}` in an environment variable `Value` or a connection reference `ConnectionId`, alone or inside other text. `settings apply` resolves every reference before it connects. At a terminal an unset variable is asked for with the input hidden; otherwise the run stops with exit 15 naming each missing variable, `--dry-run` included. Any other `${...}` stops with exit 11. `capture` keeps references as written, `set` warns instead of offering to overwrite one, and `pull`'s connection reference cleanup compares references by the text written, so two entries naming different variables are never offered as one connection.
-- `deploy --settings-file <path>` imports with the settings file and applies it in the same run. The file is checked before anything is packed: an empty `Value` exits 11 and an unset `${NAME}` exits 15. A variable or connection reference the package doesn't contain exits 15 before the import. pac gets a copy with `${NAME}` resolved and `null` values left out, written owner-only to a temp folder that is removed afterwards. After the import, `settings apply` runs over the file: owner and component state, and a `null` clears its value. A failed write exits 18, and a file whose every declared component is missing from the target exits 19. `--dry-run` previews the apply against the environment as it is before the import.
-- Without `--settings-file`, `deploy` to a role ends by printing `flowline settings apply <role>` when the project has a settings file for that role.
-- `pack --unmanaged` packs the unmanaged zip from a managed project for one run, without changing the managed setting in `.flowline`.
-- `pack --force dirty` packs uncommitted changes in the pack inputs, so you can check that work packs before you commit it. It packs what `git add -A` would commit, warns with the changed files, and the zip matches no commit. `deploy` still needs a clean tree.
-- `settings set <env> <name> --value null` clears an environment variable's current value, so its default applies; at a terminal, a variable with a value offers "Clear it" as a choice. If the settings file declares the variable, `set` offers to record it as `"Value": null`. A connection reference can't be cleared.
+- Settings files take a `ProcessOwner`: `settings apply` reassigns every cloud flow and classic workflow in the solution to that user or application user. See [Process owner](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#process-owner).
+- Settings files can take values from environment variables: `${NAME}` in a variable `Value` or a connection reference `ConnectionId`. An unset one stops the run with exit 15. See [Values from environment variables](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#values-from-environment-variables).
+- `deploy --settings-file <path>` imports with the settings file and applies it in the same run. See [Applying settings after a deploy](https://github.com/RemyDuijkeren/Flowline/wiki/08-Deploy#applying-settings-after-a-deploy).
+- `deploy` to a role ends by suggesting `flowline settings apply <role>` when that role has a settings file.
+- `settings set <env> <name> --value null` clears a variable's value so its default applies. At a terminal, clearing is one of the choices.
+- `pack --unmanaged` packs an unmanaged zip from a managed project for one run.
+- `pack --force dirty` packs uncommitted changes, to check that work packs before you commit it.
 
 ### Changed
 
-- **Breaking:** `settings apply` follows pac's rules for environment variables and connection references. A variable with an empty or missing `Value` stops the run with exit 11 before it connects, naming the file and every entry; it used to be skipped. A variable or connection reference the solution doesn't hold stops it with exit 15 before anything is written. `--dry-run` stops the same way. A `Value` of `" "` is written as given. An empty `ConnectionId` is still left alone, and the run now warns about it. Delete an entry to leave its component as it is.
-- `"Value": null` in a settings file removes the variable's current value, so its default applies. `--dry-run` reports it as would clear. pac rejects `null`, so apply such a file through `flowline settings apply` or `deploy --settings-file`.
-- `capture` writes `"Value": null` for a variable with no value in the environment and a default, so a captured file applies as it is. A variable with neither is still written as `""`, which `apply` stops on until you fill it in.
-- `capture` writes an empty `Value` for a secret stored in Dataverse, as `pac solution create-settings` does, instead of `<set-this-secret>`. Apply then stops with exit 11 on that empty value until you fill it or delete the entry; Flowline never writes a secret stored in Dataverse, so delete it and set the value in the maker portal. `settings apply` no longer recognizes `<set-this-secret>`. Guided fill no longer asks for secrets, nor for a value set to `null`.
-- `capture` and `pull` remove a variable or connection reference that left the solution from the settings file and name it, as `pac solution create-settings` does. Entries in the state sections are still kept.
+- **Breaking:** `settings apply` follows pac's rules. An empty or missing `Value` exits 11 instead of being skipped, and an entry the solution doesn't hold exits 15. Delete an entry to leave its component alone. See [Applying the file](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#applying-the-file).
+- `"Value": null` in a settings file clears the variable's value so its default applies. `capture` writes it for an unset variable that has a default.
+- `capture` and `pull` remove variables and connection references that left the solution from the settings file, and name them.
 - Settings files can hold `//` and `/* */` comments, as pac allows.
-- `deploy` packs first, with the same checks as `pack`, before it contacts any environment. A `dev` target is still refused first, before any of those checks. A dirty tree, drift or pack failure now shows before the environment check, and a deploy refused later leaves its zip in `artifacts/`. A `--path` zip has its solution name and managed flag checked before the environment check too. A single failure keeps its exit code; when a run has several, the first in the new order decides it.
-- `deploy` prints one line naming the zip it imports and where it came from: the commit it was packed from, `--path`, or standalone. The separate standalone identity note is gone from `deploy`.
-- `deploy` now prints the same note as `pack` when a mapping file sits beside the cdsproj.
+- `deploy` packs first, with the same checks as `pack`, so a dirty tree or a pack failure shows before any environment is contacted. See [What deploy does](https://github.com/RemyDuijkeren/Flowline/wiki/08-Deploy#what-deploy-does).
+- `deploy` prints one line naming the zip it imports and where it came from.
+- `deploy` prints the same mapping-file note as `pack`.
 - The DTAP gate reads the version from the zip on every route.
 
 ### Removed
 
-- **Breaking:** `--force all` is gone. Approve each hazard by name and repeat the flag for several, for example `--force drift --force delete-orphans`. An invalid value lists the ones the command takes.
+- **Breaking:** `--force all` is gone. Approve each hazard by name, for example `--force drift --force delete-orphans`.
 
 ### Fixed
 
-- `generate` with the `pac` or `ebg` generator no longer generates types for every table in the environment when the solution has no tables and no `--extra-tables` are set. It now stops with an error and writes nothing.
+- `generate` with the `pac` or `ebg` generator stops with an error when the solution has no tables, instead of generating types for every table in the environment.
 
 ## [0.22.0] - 2026-11-28
 
@@ -676,7 +676,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions CI and release workflows.
 
 
-[Unreleased]: https://github.com/RemyDuijkeren/Flowline/compare/0.22.0...HEAD
+[Unreleased]: https://github.com/RemyDuijkeren/Flowline/compare/0.23.0...HEAD
+[0.23.0]: https://github.com/RemyDuijkeren/Flowline/compare/0.22.0...0.23.0
 [0.22.0]: https://github.com/RemyDuijkeren/Flowline/compare/0.21.0...0.22.0
 [0.21.0]: https://github.com/RemyDuijkeren/Flowline/compare/0.20.0...0.21.0
 [0.20.0]: https://github.com/RemyDuijkeren/Flowline/compare/0.19.0...0.20.0
