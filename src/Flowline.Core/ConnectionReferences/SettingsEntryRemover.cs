@@ -3,7 +3,7 @@ using Flowline.Core.Configure;
 namespace Flowline.Core.ConnectionReferences;
 
 /// <summary>One settings file that lost entries, and which ones.</summary>
-public sealed record SettingsEntryRemoval(string Path, IReadOnlyList<string> Removed, bool CommentsDropped = false);
+public sealed record SettingsEntryRemoval(string Path, IReadOnlyList<string> Removed);
 
 /// <summary>
 /// Removes connection reference entries from the role settings files and the shared template beside the
@@ -36,8 +36,8 @@ public static class SettingsEntryRemover
                 document, SettingsSectionEntries.ConnectionReferences, "LogicalName", names);
             if (removed.Count == 0) continue;
 
-            var commentsDropped = SettingsFileReader.Save(document, file);
-            changed.Add(new SettingsEntryRemoval(file, removed, commentsDropped));
+            SettingsFileReader.Save(document, file);
+            changed.Add(new SettingsEntryRemoval(file, removed));
         }
 
         return changed;

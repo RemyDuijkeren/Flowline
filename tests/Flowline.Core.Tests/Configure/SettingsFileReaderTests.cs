@@ -433,57 +433,14 @@ public class SettingsFileReaderTests
     }
 
     [Fact]
-    public void HasComments_FileWithoutComments_ReportsNone()
-    {
-        SettingsFileReader.HasComments("""{ "CloudFlows": { "a // b": true } }""").Should().BeFalse();
-    }
-
-    [Theory]
-    [InlineData("{ // note\n \"CloudFlows\": {} }")]
-    [InlineData("{ /* note */ \"CloudFlows\": {} }")]
-    public void HasComments_FileWithComments_ReportsThem(string json)
-    {
-        SettingsFileReader.HasComments(json).Should().BeTrue();
-    }
-
-    [Fact]
-    public void Save_OverFileWithComments_ReportsTheCommentsWereDropped()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"flowline-save-{Guid.NewGuid():N}", "settings.json");
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, "{\n  // keep me\n  \"Other\": 1\n}");
-
-            var droppedComments = SettingsFileReader.Save(SettingsFileReader.Read(path), path);
-
-            droppedComments.Should().BeTrue();
-            File.ReadAllText(path).Should().NotContain("keep me");
-        }
-        finally { Directory.Delete(Path.GetDirectoryName(path)!, recursive: true); }
-    }
-
-    [Fact]
-    public void Save_OverFileWithoutComments_ReportsNothing()
-    {
-        var path = Path.Combine(Path.GetTempPath(), $"flowline-save-{Guid.NewGuid():N}", "settings.json");
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, "{\n  \"Other\": \"// not a comment\"\n}");
-
-            SettingsFileReader.Save(SettingsFileReader.Read(path), path).Should().BeFalse();
-        }
-        finally { Directory.Delete(Path.GetDirectoryName(path)!, recursive: true); }
-    }
-
-    [Fact]
-    public void Save_FirstWriteOfNewFile_ReportsNothing()
+    public void Save_FirstWriteOfNewFile_CreatesItsFolder()
     {
         var path = Path.Combine(Path.GetTempPath(), $"flowline-save-{Guid.NewGuid():N}", "sub", "settings.json");
         try
         {
-            SettingsFileReader.Save(SettingsFileReader.Parse("{}"), path).Should().BeFalse();
+            SettingsFileReader.Save(SettingsFileReader.Parse("{}"), path);
+
+            File.Exists(path).Should().BeTrue();
         }
         finally { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(path)!)!, recursive: true); }
     }

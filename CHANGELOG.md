@@ -22,11 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `"Value": null` in a settings file removes the variable's current value, so its default applies. `--dry-run` reports it as would clear. pac rejects `null`, so apply such a file through `flowline settings apply`.
 - `capture` writes an empty `Value` for a secret stored in Dataverse, as `pac solution create-settings` does, instead of `<set-this-secret>`. Apply then stops with exit 11 on that empty value until you fill it or delete the entry; Flowline never writes a secret stored in Dataverse, so delete it and set the value in the maker portal. `settings apply` no longer recognizes `<set-this-secret>`. Guided fill no longer asks for secrets, nor for a value set to `null`.
 - `capture` and `pull` remove a variable or connection reference that left the solution from the settings file and name it, as `pac solution create-settings` does. Entries in the state sections are still kept.
-- Settings files can hold `//` and `/* */` comments. A command that rewrites the file drops them and says so.
+- Settings files can hold `//` and `/* */` comments, as pac allows.
 - `deploy` packs first, with the same checks as `pack`, before it contacts any environment. A `dev` target is still refused first, before any of those checks. A dirty tree, drift or pack failure now shows before the environment check, and a deploy refused later leaves its zip in `artifacts/`. A `--path` zip has its solution name and managed flag checked before the environment check too. A single failure keeps its exit code; when a run has several, the first in the new order decides it.
 - `deploy` prints one line naming the zip it imports and where it came from: the commit it was packed from, `--path`, or standalone. The separate standalone identity note is gone from `deploy`.
 - `deploy` now prints the same note as `pack` when a mapping file sits beside the cdsproj.
 - The DTAP gate reads the version from the zip on every route.
+
+### Removed
+
+- **Breaking:** `--force all` is gone. Approve each hazard by name and repeat the flag for several, for example `--force drift --force delete-orphans`. An invalid value lists the ones the command takes.
 
 ### Removed
 

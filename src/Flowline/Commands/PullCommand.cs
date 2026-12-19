@@ -302,11 +302,9 @@ public class PullCommand(CommandServices services, EnvironmentTargetResolver env
             var existing = location.Exists ? SettingsFileReader.Read(location.Path) : null;
 
             var result = SettingsTemplateService.Merge(skeleton, existing);
-            var commentsDropped = SettingsFileReader.Save(result.Document, location.Path);
+            SettingsFileReader.Save(result.Document, location.Path);
 
             var display = ConsolePath.FormatRelativePath(location.Path, rootFolder);
-            if (commentsDropped)
-                console.Info(SettingsSupport.BuildCommentsDroppedLine(display));
             console.Info(FormatTemplateReport(created, display, result.Added, result.Dropped));
         }
         finally

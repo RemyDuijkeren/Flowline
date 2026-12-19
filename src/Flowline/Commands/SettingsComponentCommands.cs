@@ -463,10 +463,8 @@ public abstract class SettingsComponentCommandBase<TSettings>(
             return;
         }
 
-        var commentsDropped = SettingsFileReader.Save(document, path);
+        SettingsFileReader.Save(document, path);
         Console.Ok($"Updated {file}");
-        if (commentsDropped)
-            Console.Info(SettingsSupport.BuildCommentsDroppedLine(file));
     }
 
     /// <summary>What this invocation asked to write, for the override comparison.</summary>

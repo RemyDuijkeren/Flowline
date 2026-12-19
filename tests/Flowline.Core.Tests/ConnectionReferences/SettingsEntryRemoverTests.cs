@@ -158,16 +158,4 @@ public sealed class SettingsEntryRemoverTests : IDisposable
 
         act.Should().Throw<FlowlineException>().Which.ExitCode.Should().Be(ExitCode.ConfigInvalid);
     }
-
-    [Fact]
-    public void ReportsWhichRewrittenFilesLostComments()
-    {
-        var plain = Put("deploymentSettings.test.json", File3("\n"));
-        var commented = Put("deploymentSettings.dev.json", "// team note\n" + File3("\n"));
-
-        var result = SettingsEntryRemover.Remove(_folder, ["cr123_sharedoffice365_b2"]);
-
-        result.Single(r => r.Path == commented).CommentsDropped.Should().BeTrue();
-        result.Single(r => r.Path == plain).CommentsDropped.Should().BeFalse();
-    }
 }

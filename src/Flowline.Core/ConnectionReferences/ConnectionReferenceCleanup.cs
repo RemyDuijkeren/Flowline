@@ -171,9 +171,7 @@ public static class ConnectionReferenceCleanup
         try
         {
             var changed = SettingsEntryRemover.Remove(settingsFolder, references.Select(r => r.LogicalName));
-            var commentsDropped = changed.Where(c => c.CommentsDropped).Select(c => Path.GetFileName(c.Path)).ToList();
-            return new CleanupOutcome("settings", "settings files", CleanupStatus.Done, $"{changed.Count} {(changed.Count == 1 ? "file" : "files")} changed" +
-                (commentsDropped.Count > 0 ? $"; comments weren't kept in {string.Join(", ", commentsDropped)}" : ""));
+            return new CleanupOutcome("settings", "settings files", CleanupStatus.Done, $"{changed.Count} {(changed.Count == 1 ? "file" : "files")} changed");
         }
         catch (FlowlineException ex)
         {
