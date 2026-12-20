@@ -179,6 +179,16 @@ public static class ComponentStateWriter
     /// </remarks>
     internal static string DescribeFault(InventoryComponent component, FaultException<OrganizationServiceFault> ex)
     {
+        // Turning a cloud flow on goes through the flow service, whose error code is carried in the fault
+        // text in any language. Matched before the dependency check, and only the code is read, never echoed.
+        if (HasFlowErrorCode(ex, "ChildFlowNeverPublished"))
+            return $"'{component.Name}' calls a child flow that has never been on in this environment. " +
+                   "Turn the child flow on, or declare it on in the settings file, then re-run.";
+
+        if (HasFlowErrorCode(ex, "ConnectionAuthorizationFailed"))
+            return $"'{component.Name}' uses a connection the signed-in account can't use. " +
+                   "Share the flow's connections with that account, or sign in as their owner, then re-run.";
+
         if (IsDependencyFault(ex))
             return $"'{component.Name}' is blocked by a dependency — another component still references it. " +
                    "Remove or update that reference, then re-run.";
@@ -186,6 +196,10 @@ public static class ComponentStateWriter
         var code = ex.Detail?.ErrorCode ?? 0;
         return $"Dataverse refused the change to '{component.Name}' (error 0x{code:X8}).";
     }
+
+    static bool HasFlowErrorCode(FaultException<OrganizationServiceFault> ex, string code) =>
+        (ex.Message?.Contains(code, StringComparison.Ordinal) ?? false) ||
+        (ex.Detail?.Message?.Contains(code, StringComparison.Ordinal) ?? false);
 
     /// <summary>Matches the dependency-blocked fault the same way orphan cleanup does.</summary>
     internal static bool IsDependencyFault(FaultException<OrganizationServiceFault> ex) =>

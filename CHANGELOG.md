@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `settings apply` turns a child flow on before the parent flow that calls it, whatever the file order, so a first deploy into a new environment no longer fails on the parent. A state change that fails is retried after the rest of the run.
+- When a cloud flow can't be turned on because a child flow it calls has never been on, or because the signed-in account can't use one of its connections, `settings apply` says which and what to do, instead of only an error code.
 
 - Interactive `settings set` can now add a variable or connection reference the settings file doesn't mention, and stop declaring one, instead of saying it couldn't record it.
 

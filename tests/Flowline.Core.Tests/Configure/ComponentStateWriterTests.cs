@@ -168,6 +168,21 @@ public class ComponentStateWriterTests
         message.Should().Contain("re-run");
     }
 
+    // The flow service's text arrives in the user's language (Dutch here, as seen live); the code does not.
+    [Theory]
+    [InlineData("ChildFlowNeverPublished", "child flow that has never been on")]
+    [InlineData("ConnectionAuthorizationFailed", "Share the flow's connections")]
+    public void DescribeFault_FlowServiceCode_NamesTheCauseAndTheFix(string code, string expected)
+    {
+        var fault = new FaultException<OrganizationServiceFault>(
+            new OrganizationServiceFault { ErrorCode = unchecked((int)0x80060467) },
+            $"Flow client error returned with status code \"BadRequest\" and details \"{{\"error\":{{\"code\":\"{code}\",\"message\":\"De werkstroom kan niet worden gebruikt\"}}}}\".");
+
+        var message = ComponentStateWriter.DescribeFault(Flow(false), fault);
+
+        message.Should().Contain(expected).And.Contain("re-run").And.NotContain("werkstroom");
+    }
+
     // R10a: a Dataverse fault on a value write commonly quotes the rejected value, so the fault text is
     // never echoed into a report.
     [Fact]
