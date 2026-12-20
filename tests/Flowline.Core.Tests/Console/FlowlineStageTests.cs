@@ -36,14 +36,16 @@ public class FlowlineStageTests
 
 public class FlowlineStageActivityTests
 {
-    static System.Diagnostics.ActivityListener Listening(List<System.Diagnostics.Activity> stopped)
+    static System.Diagnostics.ActivityListener Listening(System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity> stopped)
     {
         var listener = new System.Diagnostics.ActivityListener
         {
             ShouldListenTo = s => s.Name == "Flowline.CLI",
             Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _)
                 => System.Diagnostics.ActivitySamplingResult.AllData,
-            ActivityStopped = stopped.Add,
+            // Concurrent: the listener is global, so parallel tests stop activities on other threads while this
+            // one asserts. A List here lost adds or threw "collection was modified" now and then.
+            ActivityStopped = stopped.Enqueue,
         };
         System.Diagnostics.ActivitySource.AddActivityListener(listener);
         return listener;
@@ -52,7 +54,7 @@ public class FlowlineStageActivityTests
     [Fact]
     public async Task EverySpinnerPhaseProducesANamedStageSpan()
     {
-        var stopped = new List<System.Diagnostics.Activity>();
+        var stopped = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
         using var listener = Listening(stopped);
         var console = new Spectre.Console.Testing.TestConsole();
 
@@ -66,7 +68,7 @@ public class FlowlineStageActivityTests
     [Fact]
     public async Task AFailingPhaseMarksItsStageFailedAndStillThrows()
     {
-        var stopped = new List<System.Diagnostics.Activity>();
+        var stopped = new System.Collections.Concurrent.ConcurrentQueue<System.Diagnostics.Activity>();
         using var listener = Listening(stopped);
         var console = new Spectre.Console.Testing.TestConsole();
 
