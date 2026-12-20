@@ -55,7 +55,7 @@ Web resources keep their names when the top folder starts with a publisher prefi
 - ALM Accelerator deploys managed downstream, and `clone` refuses a managed-only environment: clone DEV with `--managed`, then add `TestUrl`/`UatUrl`/`ProdUrl` to `.flowline` by hand.
 - `flowline clone` adopts the project once; `flowline pull` replaces the export-and-commit stage; `flowline deploy <role>` replaces the pack and import stages (`flowline pack` + `deploy --path` to build once).
 - Per-environment deployment settings (connection references, env vars) become `Solution/deploymentSettings.<role>.json`, applied in the same run with `deploy --settings-file`.
-- A CI deploy job needs PAC auth profiles for the target and its DTAP predecessor (DEV for Test), plus `-a`; the first deploy to an environment needs `--force first-import`; `pack` needs a PAC profile too, for the solution checker. The wiki guide has a GitHub Actions sample.
+- A CI deploy job needs PAC auth profiles for the target and its DTAP predecessor (DEV for Test), plus `-a`; the first deploy to an environment needs `--force first-import`; `pack` needs a PAC profile too, for the solution checker. The wiki guide has an Azure Pipelines sample.
 
 ### From PACX (no wiki guide; see the PACX paragraph in `Flowline.wiki/Home.md`)
 
