@@ -50,7 +50,8 @@ plugin skills, the CLI's telemetry notice) were updated in the same change; URLs
 builds and installed plugins still point at the old names.
 
 The third exception: on 2026-12-20 `15-Planned-Features.md` was deleted and the migration pages moved
-from 16-19 to 15-18. Links in this wiki, the README and the migration skill were updated in the same
+from 16-19 to 15-18. The PACX page (then 18) was dropped later that day; its overlap is a paragraph in
+`Home.md`. Links in this wiki, the README and the migration skill were updated in the same
 change. None of these renames is a precedent: the rule above holds for every other change.
 
 Adding a page means: pick the next number, write the file, and add a line to the `## Pages` list in
