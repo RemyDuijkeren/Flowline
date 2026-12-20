@@ -200,7 +200,7 @@ silently skip required wiki updates or create a replacement folder.
 When changing code that affects user-facing behavior — commands, flags, plugin registration, web
 resource handling, project structure — update the relevant wiki page(s) alongside any README changes.
 
-**Read `..\Flowline.wiki\AGENTS.md` before writing any wiki page.** It governs that repo: who the
+**Read [`docs/wiki-authoring.md`](docs/wiki-authoring.md) before writing any wiki page.** It governs that repo: who the
 pages are written for, what belongs there and what stays in this repo, page naming and numbering,
 link anchors, and page shape. The wiki is user-facing documentation and its rules differ from the
 ones here.
