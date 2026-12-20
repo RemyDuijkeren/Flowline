@@ -205,19 +205,41 @@ public sealed class ConfigureApplyService
             .OrderByDescending(x => x.Entry.Enabled)
             .ToArray();
 
+        // A parent flow can't go on before a child it calls has ever been on, so children go first.
+        stateTier = await ActivationOrder.SortAsync(service, stateTier, inventory, ct).ConfigureAwait(false);
+
+        var stateOutcomes = new List<(int Index, ConfigurableComponentKind Kind, ComponentStateEntry Entry)>();
         foreach (var (kind, entry) in stateTier)
         {
             declaredNames.Add((kind, entry.Name));
-            outcomes.Add(await ApplyOneAsync(inventory, kind, entry.Name,
+            stateOutcomes.Add((outcomes.Count, kind, entry));
+            outcomes.Add(await ApplyState(kind, entry).ConfigureAwait(false));
+        }
+
+        // The fallback for an order the dependency lookup missed: retry what failed while a pass still
+        // turns something on. A failure with another cause fails again and stops the loop.
+        var progressed = true;
+        while (progressed)
+        {
+            progressed = false;
+            foreach (var (index, kind, entry) in stateOutcomes.Where(s => outcomes[s.Index].Outcome == ComponentOutcomeKind.Failed))
+            {
+                var retried = await ApplyState(kind, entry).ConfigureAwait(false);
+                if (retried.Outcome == ComponentOutcomeKind.Failed) continue;
+                outcomes[index] = retried;
+                progressed = true;
+            }
+        }
+
+        return owned.Outcome;
+
+        Task<ComponentOutcome> ApplyState(ConfigurableComponentKind kind, ComponentStateEntry entry) =>
+            ApplyOneAsync(inventory, kind, entry.Name,
                 // Suspended is neither on nor off, so the writer needs to be told: a suspended flow the
                 // file declares off is not already off, and has to reach Draft (KTD8). A plugin step has no
                 // third state, and its component reports Suspended as false (KTD7), so one call serves both.
                 component => ComponentStateWriter.ApplyAsync(service, component, entry.Enabled, mode, ct,
-                    currentlySuspended: component.Suspended))
-                .ConfigureAwait(false));
-        }
-
-        return owned.Outcome;
+                    currentlySuspended: component.Suspended));
     }
 
     /// <summary>

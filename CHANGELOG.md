@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `settings apply` turns a child flow on before the parent flow that calls it, whatever the file order, so a first deploy into a new environment no longer fails on the parent. A state change that fails is retried after the rest of the run.
+
 - Interactive `settings set` can now add a variable or connection reference the settings file doesn't mention, and stop declaring one, instead of saying it couldn't record it.
 
 ## [0.23.0] - 2026-12-19

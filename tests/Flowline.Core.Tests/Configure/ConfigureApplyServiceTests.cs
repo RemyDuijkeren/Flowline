@@ -247,6 +247,89 @@ public class ConfigureApplyServiceTests
         order.Should().Equal(true, false);
     }
 
+    // Dataverse refuses a parent flow while a child it calls has never been on (ChildFlowNeverPublished,
+    // confirmed live). It records the call as a dependency, so the child goes first whatever the file order.
+    [Fact]
+    public async Task Apply_ChildFlowTheParentRequires_IsActivatedFirst()
+    {
+        var service = Service();
+        var parent = Flow("parent", false);
+        var child = Flow("child", false);
+        service.ExecuteAsync(Arg.Is<Microsoft.Crm.Sdk.Messages.RetrieveRequiredComponentsRequest>(r => r.ObjectId == parent.Id),
+                Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                var dependency = new Entity("dependency")
+                {
+                    ["requiredcomponenttype"] = new OptionSetValue(29),
+                    ["requiredcomponentobjectid"] = child.Id,
+                };
+                var response = new Microsoft.Crm.Sdk.Messages.RetrieveRequiredComponentsResponse();
+                response.Results["EntityCollection"] = new EntityCollection([dependency]);
+                return Task.FromResult<OrganizationResponse>(response);
+            });
+        var order = new List<Guid>();
+        service.When(s => s.UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>()))
+            .Do(call => order.Add(call.Arg<Entity>().Id));
+
+        var document = DocumentWith("""{ "CloudFlows": { "parent": true, "child": true } }""");
+
+        await new ConfigureApplyService().ApplyAsync(service, document, new SolutionInventory([parent, child]),
+            RunMode.Normal, CancellationToken.None);
+
+        order.Should().Equal(child.Id, parent.Id);
+    }
+
+    // The fallback when the dependency lookup gives nothing: a state change that failed is retried once
+    // something else in the run went on, and its outcome reports the retry.
+    [Fact]
+    public async Task Apply_FailedActivation_IsRetriedAfterTheRestOfTheTier()
+    {
+        var service = Service();
+        var parent = Flow("parent", false);
+        var child = Flow("child", false);
+        var childOn = false;
+        service.UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                if (call.Arg<Entity>().Id == child.Id) { childOn = true; return Task.CompletedTask; }
+                if (!childOn)
+                    throw new System.ServiceModel.FaultException<OrganizationServiceFault>(
+                        new OrganizationServiceFault { ErrorCode = 1 }, "ChildFlowNeverPublished");
+                return Task.CompletedTask;
+            });
+
+        var document = DocumentWith("""{ "CloudFlows": { "parent": true, "child": true } }""");
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service, document,
+            new SolutionInventory([parent, child]), RunMode.Normal, CancellationToken.None);
+
+        outcome.Components.Should().OnlyContain(c => c.Outcome == ComponentOutcomeKind.Applied);
+    }
+
+    // A failure no retry can fix is tried once more and then reported, never looped on.
+    [Fact]
+    public async Task Apply_FailureThatPersists_IsRetriedOnceAndReported()
+    {
+        var service = Service();
+        var calls = 0;
+        service.UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                calls++;
+                throw new System.ServiceModel.FaultException<OrganizationServiceFault>(
+                    new OrganizationServiceFault { ErrorCode = 1 }, "no");
+            });
+
+        var document = DocumentWith("""{ "CloudFlows": { "broken": true } }""");
+
+        var outcome = await new ConfigureApplyService().ApplyAsync(service, document,
+            new SolutionInventory([Flow("broken", false)]), RunMode.Normal, CancellationToken.None);
+
+        calls.Should().Be(2);
+        outcome.Components.Should().ContainSingle(c => c.Outcome == ComponentOutcomeKind.Failed);
+    }
+
     // AE2/R9: a component the file does not name is left alone and reported, never touched.
     [Fact]
     public async Task Apply_UndeclaredComponent_IsReportedAndNotTouched()
