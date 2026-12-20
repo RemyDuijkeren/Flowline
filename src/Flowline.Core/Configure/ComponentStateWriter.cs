@@ -1,4 +1,5 @@
-﻿using System.ServiceModel;
+﻿using System.Diagnostics;
+using System.ServiceModel;
 using Flowline.Core.Models;
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Microsoft.Xrm.Sdk;
@@ -185,9 +186,22 @@ public static class ComponentStateWriter
             return $"'{component.Name}' calls a child flow that has never been on in this environment. " +
                    "Turn the child flow on, or declare it on in the settings file, then re-run.";
 
+        // Known gap, deliberately not fixed yet (decided 2026-12-20). The flow service checks that the account
+        // turning a flow on owns or may use every connection the flow uses. A pipeline's service principal
+        // usually doesn't, while the settings file's ProcessOwner usually does, so the candidate fix is: on
+        // this code, when ProcessOwner is set, retry the state update impersonating the owner (CallerId), the
+        // way classic workflows are already reassigned, and report that it was turned on as the owner. This
+        // is ALM Accelerator's "activate as" setting.
+        // Unverified: whether the flow service honours impersonation for the connection check at all. Test
+        // first on automatevalue-dev with an application user the connections aren't shared with, then build
+        // it only if the impersonated update turns the flow on. The event below marks runs that hit it.
         if (HasFlowErrorCode(ex, "ConnectionAuthorizationFailed"))
+        {
+            Activity.Current?.AddEvent(new ActivityEvent("flow.activation.connection_unauthorized",
+                tags: new ActivityTagsCollection { ["component.kind"] = component.Kind.ToString() }));
             return $"'{component.Name}' uses a connection the signed-in account can't use. " +
                    "Share the flow's connections with that account, or sign in as their owner, then re-run.";
+        }
 
         if (IsDependencyFault(ex))
             return $"'{component.Name}' is blocked by a dependency — another component still references it. " +
