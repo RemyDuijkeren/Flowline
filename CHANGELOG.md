@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `settings apply` and `deploy --settings-file` name every flow, workflow, business rule, business process flow, action and plugin step that is off while the settings file doesn't mention it, and how to turn it on, instead of only a count. See [Applying the file](https://github.com/RemyDuijkeren/Flowline/wiki/09-Settings#applying-the-file).
+
 ### Fixed
 
 - `settings apply` turns a child flow on before the parent flow that calls it, whatever the file order, so a first deploy into a new environment no longer fails on the parent. A state change that fails is retried after the rest of the run.

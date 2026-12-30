@@ -38,7 +38,7 @@ public class SettingsApplyService(
             var outcome = await new ConfigureApplyService().ApplyAsync(
                 context.Service, preview, inventory, RunMode.DryRun, ct, context.SettingsFileName);
 
-            SettingsSupport.Report(console, outcome, RunMode.DryRun, EnvironmentName(context), finishLine: false);
+            SettingsSupport.Report(console, outcome, RunMode.DryRun, EnvironmentName(context), Target(context), finishLine: false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
         {
@@ -60,7 +60,7 @@ public class SettingsApplyService(
             var outcome = await new ConfigureApplyService().ApplyAsync(
                 context.Service, settings, inventory, RunMode.Normal, ct, context.SettingsFileName);
 
-            SettingsSupport.Report(console, outcome, RunMode.Normal, EnvironmentName(context), finishLine: false);
+            SettingsSupport.Report(console, outcome, RunMode.Normal, EnvironmentName(context), Target(context), finishLine: false);
 
             return outcome.ExitCode switch
             {
@@ -78,6 +78,8 @@ public class SettingsApplyService(
             return new PostDeployOutcome(1, false, ExitCode.PartialSuccess);
         }
     }
+
+    static string Target(PostDeployContext context) => context.Role?.ToString().ToLowerInvariant() ?? context.Solution.EnvironmentUrl;
 
     static string EnvironmentName(PostDeployContext context) => context.EnvironmentDisplayName ?? context.Solution.EnvironmentUrl;
 

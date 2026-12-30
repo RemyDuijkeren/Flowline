@@ -244,8 +244,8 @@ public class SettingsCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, "1 component isn't recorded in the settings file")]
-    [InlineData(46, "46 components aren't recorded in the settings file")]
+    [InlineData(1, "1 variable or connection reference isn't recorded in the settings file")]
+    [InlineData(46, "46 variables and connection references aren't recorded in the settings file")]
     public void BuildUndeclaredWarning_ReadsAsAColleagueWroteIt(int count, string expected)
     {
         SettingsSupport.BuildUndeclaredWarning(count).Should().StartWith(expected);

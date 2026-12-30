@@ -10,6 +10,9 @@ public class ApplyExitCodeTests
     static ComponentOutcome Outcome(ComponentOutcomeKind kind, string name = "c") =>
         new(ConfigurableComponentKind.CloudFlow, name, kind);
 
+    static InventoryComponent Undeclared(string name) =>
+        new(ConfigurableComponentKind.CloudFlow, name, Guid.NewGuid(), false);
+
     static ApplyOutcome Result(params ComponentOutcome[] outcomes) => new(outcomes, []);
 
     [Fact]
@@ -77,7 +80,7 @@ public class ApplyExitCodeTests
     [Fact]
     public void UndeclaredComponents_DoNotAffectTheExitCode()
     {
-        var outcome = new ApplyOutcome([Outcome(ComponentOutcomeKind.Unchanged)], ["Flow: something_else"]);
+        var outcome = new ApplyOutcome([Outcome(ComponentOutcomeKind.Unchanged)], [Undeclared("something_else")]);
 
         outcome.ExitCode.Should().Be(ExitCode.Success);
         outcome.Undeclared.Should().ContainSingle();
@@ -95,7 +98,7 @@ public class ApplyExitCodeTests
                 Outcome(ComponentOutcomeKind.Skipped),
                 Outcome(ComponentOutcomeKind.Failed),
             ],
-            ["Flow: other"]);
+            [Undeclared("other")]);
 
         outcome.SummaryLine().Should().Be("1 applied, 1 unchanged, 1 skipped, 1 failed, 1 undeclared");
     }

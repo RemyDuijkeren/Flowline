@@ -214,7 +214,7 @@ public class ConfigureApplyServiceTests
         var outcome = await new ConfigureApplyService()
             .ApplyAsync(service, document, inventory, RunMode.Normal, CancellationToken.None);
 
-        outcome.Undeclared.Should().ContainSingle().Which.Should().Contain("contoso_ShowHideRit");
+        outcome.Undeclared.Should().ContainSingle().Which.Name.Should().Be("contoso_ShowHideRit");
     }
 
     // R20: a swap has to raise the new one before lowering the old, because some components cannot be
@@ -341,7 +341,7 @@ public class ConfigureApplyServiceTests
         var outcome = await new ConfigureApplyService()
             .ApplyAsync(service, document, inventory, RunMode.Normal, CancellationToken.None);
 
-        outcome.Undeclared.Should().ContainSingle().Which.Should().Contain("other_flow");
+        outcome.Undeclared.Should().ContainSingle().Which.Name.Should().Be("other_flow");
         await service.Received(1).UpdateAsync(Arg.Any<Entity>(), Arg.Any<CancellationToken>());
     }
 

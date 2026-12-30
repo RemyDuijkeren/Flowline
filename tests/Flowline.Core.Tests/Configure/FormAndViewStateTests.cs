@@ -145,7 +145,7 @@ public class FormAndViewStateTests
 
         // All three are off and undeclared, so all three would qualify on the state test alone. Only the
         // business rule is reported: forms and views are excluded from capture outright (KTD29).
-        outcome.Undeclared.Should().ContainSingle().Which.Should().Contain("contoso_Rule");
+        outcome.Undeclared.Should().ContainSingle().Which.Name.Should().Be("contoso_Rule");
     }
 
     // ── KTD33: undeclared reports what a fresh deploy would lose ─────────────
@@ -168,7 +168,7 @@ public class FormAndViewStateTests
         var outcome = await new ConfigureApplyService()
             .ApplyAsync(service, document, inventory, RunMode.Normal, CancellationToken.None);
 
-        outcome.Undeclared.Should().ContainSingle().Which.Should().Contain("contoso_StepThatIsOff");
+        outcome.Undeclared.Should().ContainSingle().Which.Name.Should().Be("contoso_StepThatIsOff");
     }
 
     // A value class has no on to be in, so absence is the whole gap: nothing has said what the variable
@@ -186,7 +186,7 @@ public class FormAndViewStateTests
             new SolutionInventory([new InventoryComponent(kind, name, Guid.NewGuid(), null)]),
             RunMode.Normal, CancellationToken.None);
 
-        outcome.Undeclared.Should().ContainSingle().Which.Should().Contain(name);
+        outcome.Undeclared.Should().ContainSingle().Which.Name.Should().Be(name);
     }
 
     // A form's write lands but the app keeps showing the old state until the table is published, so the

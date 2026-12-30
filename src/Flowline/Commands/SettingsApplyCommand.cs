@@ -68,7 +68,7 @@ public class SettingsApplyCommand(
         var outcome = await new ConfigureApplyService()
             .ApplyAsync(service, document, inventory, mode, cancellationToken, fileName);
 
-        SettingsSupport.Report(Console, outcome, mode, env.DisplayName ?? settings.Target);
+        SettingsSupport.Report(Console, outcome, mode, env.DisplayName ?? settings.Target, settings.Target);
 
         return (int)outcome.ExitCode;
     }

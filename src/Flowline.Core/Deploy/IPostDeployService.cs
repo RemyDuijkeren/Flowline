@@ -1,5 +1,6 @@
 using Microsoft.PowerPlatform.Dataverse.Client;
 using Flowline.Core.Configure;
+using Flowline.Core.Environments;
 using Flowline.Core.Models;
 
 namespace Flowline.Core.Deploy;
@@ -37,11 +38,12 @@ public sealed record PostDeployContext(
     // folder to offer (a solution file isn't required there); the provenance lookup then reads every
     // entry as Undetermined rather than guessing a path.
     string? CheckoutSolutionSrcRoot = null,
-    // The resolved settings file deploy was given, or null without --settings-file. The file name and the
-    // environment's display name are only for the lines the settings apply prints.
+    // The resolved settings file deploy was given, or null without --settings-file. The file name, the
+    // environment's display name and its role are only for the lines the settings apply prints.
     SettingsDocument? Settings = null,
     string? SettingsFileName = null,
-    string? EnvironmentDisplayName = null);
+    string? EnvironmentDisplayName = null,
+    EnvironmentRole? Role = null);
 
 // FIX A: replaces the plain finding count so a service can also say "I couldn't verify" (Inconclusive)
 // without that being read as a clean pass, and so DeployCommand can resolve the right ExitCode without

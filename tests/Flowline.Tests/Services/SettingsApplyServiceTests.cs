@@ -3,6 +3,7 @@ using Flowline.Commands;
 using Flowline.Core;
 using Flowline.Core.Configure;
 using Flowline.Core.Deploy;
+using Flowline.Core.Environments;
 using Flowline.Core.Models;
 using Flowline.Diagnostics;
 using Flowline.Services;
@@ -103,6 +104,62 @@ public class SettingsApplyServiceTests
 
         outcome.Should().Be(PostDeployOutcome.Clean);
         _console.Output.Should().Contain("1 applied").And.NotContain("is configured");
+    }
+
+    // What the run leaves off without anyone having said so is named, whatever its class, so someone can
+    // decide. Declared either way or already on, it needs no line.
+    [Fact]
+    public async Task ComponentsOffAndNotInTheFile_AreNamedWithTheirTypeAndTheCommandToTurnThemOn()
+    {
+        _console.Profile.Width = 200;
+        var context = Context("""{ "CloudFlows": { "declared_off": false, "declared_on": true } }""") with { Role = EnvironmentRole.Prod };
+
+        await ServiceReading(
+            Flow("declared_off", false), Flow("declared_on", true), Flow("running", true),
+            Flow("[Order] forgotten", false),
+            new InventoryComponent(ConfigurableComponentKind.CloudFlow, "stopped", Guid.NewGuid(), false, Suspended: true),
+            new InventoryComponent(ConfigurableComponentKind.PluginStep, "a_step", Guid.NewGuid(), false))
+            .RunPostImportAsync(context, CancellationToken.None);
+
+        _console.Output.Should().Contain("3 components are off in PROD, and the settings file doesn't mention them:")
+            .And.MatchRegex(@"off\s+flow\s+\[Order\] forgotten")
+            .And.MatchRegex(@"suspended\s+flow\s+stopped")
+            .And.MatchRegex(@"off\s+plugin\s+a_step")
+            .And.Contain("flowline settings toggle prod \"<name>\" --on")
+            .And.NotMatchRegex(@"off\s+flow\s+declared_off").And.NotContain("running")
+            // A capture would record an accident as intended, so it isn't suggested for these.
+            .And.NotContain("settings capture");
+    }
+
+    [Fact]
+    public async Task AUrlTarget_GetsAToggleCommandWithTheUrl()
+    {
+        _console.Profile.Width = 200;
+
+        await ServiceReading(Flow("f", false)).RunPostImportAsync(Context("{}"), CancellationToken.None);
+
+        _console.Output.Should().Contain("1 component is off in PROD")
+            .And.Contain("flowline settings toggle https://target \"<name>\" --on");
+    }
+
+    [Fact]
+    public async Task AVariableNotInTheFile_StillPointsAtCapture_AndIsNotListedAsOff()
+    {
+        _console.Profile.Width = 200;
+
+        await ServiceReading(Variable("cr_url")).RunPostImportAsync(Context("{}"), CancellationToken.None);
+
+        _console.Output.Should().Contain("settings capture").And.NotContain("off in PROD");
+    }
+
+    // An interrupted run counts what it never reached as undeclared, although the file may well name it.
+    [Fact]
+    public void AnInterruptedRun_ListsNothingAsMissingFromTheFile()
+    {
+        SettingsSupport.Report(_console, new ApplyOutcome([], [Flow("not_reached", false)], Cancelled: true),
+            RunMode.Normal, "PROD", "prod");
+
+        _console.Output.Should().NotContain("not_reached").And.NotContain("mention");
     }
 
     [Fact]

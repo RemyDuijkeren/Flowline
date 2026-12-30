@@ -287,12 +287,13 @@ public sealed class ConfigureApplyService
     /// said what the variable or the binding should be, so a fresh environment gets neither.
     ///
     /// Both halves are the same question — what would this environment not get back — and the answer is
-    /// exactly the set <c>settings capture</c> would add, which is why that is the remedy named.
+    /// exactly the set <c>settings capture</c> would add. The report names capture only for the values: an off
+    /// component may be off by accident, and a capture would record that as intended.
     ///
     /// Forms and views are excluded outright by <see cref="ConfigurableComponentKinds.IsCaptured"/>
     /// (KTD29).
     /// </remarks>
-    static IReadOnlyList<string> Undeclared(
+    static IReadOnlyList<InventoryComponent> Undeclared(
         SolutionInventory inventory,
         IReadOnlyList<(ConfigurableComponentKind Kind, string Name)> declared)
     {
@@ -306,7 +307,6 @@ public sealed class ConfigureApplyService
             // because it has no state to be on.
             .Where(c => c.Enabled != true)
             .Where(c => !declaredSet.Contains((c.Kind, c.Name.ToLowerInvariant())))
-            .Select(c => $"{c.Kind}: {c.Name}")
             .ToList();
     }
 

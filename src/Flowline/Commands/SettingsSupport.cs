@@ -516,16 +516,26 @@ public static class SettingsSupport
     /// "aren't in the file", which was true of most of any solution and so was never a reason to do
     /// anything.
     ///
-    /// One sentence covers both halves of the set — a component switched off here, and a value nothing has
-    /// set — because the question is the same for both. The remedy is one command, since this is exactly
-    /// what a capture would add.
+    /// Values only. A component that is off gets <see cref="BuildUndeclaredOffWarning"/> instead, because a
+    /// capture would record it as off without anyone having decided that.
     /// </remarks>
     public static string BuildUndeclaredWarning(int count) =>
         count == 1
-            ? "1 component isn't recorded in the settings file, so a fresh deploy wouldn't reproduce it. "
-              + "Run 'flowline settings capture' to record it, or --verbose to see it."
-            : $"{count} components aren't recorded in the settings file, so a fresh deploy wouldn't "
-              + "reproduce them. Run 'flowline settings capture' to record them, or --verbose to list them.";
+            ? "1 variable or connection reference isn't recorded in the settings file, so a fresh deploy wouldn't "
+              + "reproduce it. Run 'flowline settings capture' to record it, or --verbose to see it."
+            : $"{count} variables and connection references aren't recorded in the settings file, so a fresh deploy "
+              + "wouldn't reproduce them. Run 'flowline settings capture' to record them, or --verbose to list them.";
+
+    /// <summary>Heads the list of components that are off while the settings file doesn't mention them.</summary>
+    public static string BuildUndeclaredOffWarning(int count, string environment) =>
+        count == 1
+            ? $"1 component is off in {Markup.Escape(environment)}, and the settings file doesn't mention it:"
+            : $"{count} components are off in {Markup.Escape(environment)}, and the settings file doesn't mention them:";
+
+    /// <summary>Says how to settle each listed component: on, or recorded either way.</summary>
+    public static string BuildUndeclaredOffHint(string target) =>
+        $"Turn one on with 'flowline settings toggle {Markup.Escape(target)} \"<name>\" --on', or add it to the "
+        + "settings file as true or false.";
 
     /// <summary>A capture's dry run leaves a file unwritten, not an environment untouched.</summary>
     public static string BuildPullDryRunMessage(string path) =>
@@ -592,7 +602,8 @@ public static class SettingsSupport
     /// Values never appear; names and states always do. A run whose only signal is an exit code leaves an
     /// operator, or an agent, nothing to act on.
     /// </remarks>
-    public static void Report(IAnsiConsole console, ApplyOutcome outcome, RunMode mode, string environment, bool finishLine = true)
+    /// <param name="target">What to type for this environment in a follow-up command: its role, or its URL.</param>
+    public static void Report(IAnsiConsole console, ApplyOutcome outcome, RunMode mode, string environment, string target, bool finishLine = true)
     {
         foreach (var component in outcome.Components)
         {
@@ -630,11 +641,8 @@ public static class SettingsSupport
         if (outcome.Ownership is { } ownership)
             ReportOwnership(console, ownership, mode);
 
-        foreach (var undeclared in outcome.Undeclared)
-            console.Verbose($"Not recorded in the settings file: {Markup.Escape(undeclared)}");
-
-        if (outcome.Undeclared.Count > 0)
-            console.Warning(BuildUndeclaredWarning(outcome.Undeclared.Count));
+        // An interrupted run counts everything it didn't reach as undeclared, so naming those would be wrong.
+        if (!outcome.Cancelled) ReportUndeclared(console, outcome.Undeclared, environment, target);
 
         // Once for the run, not once per form: a release that switches six forms on one table needs one
         // publish, and six identical lines would read as six problems.
@@ -684,6 +692,34 @@ public static class SettingsSupport
         console.Done(mode.IsReportOnly()
             ? BuildDryRunCompleteMessage(environment)
             : BuildAppliedMessage(environment));
+    }
+
+    // What is off is named on every run, so someone can decide whether it should be. A value has nothing to
+    // decide here, so it stays a count with the names behind --verbose.
+    static void ReportUndeclared(
+        IAnsiConsole console, IReadOnlyList<InventoryComponent> undeclared, string environment, string target)
+    {
+        var off = undeclared.Where(c => c.Enabled is not null).ToArray();
+        var values = undeclared.Where(c => c.Enabled is null).ToArray();
+
+        if (off.Length > 0)
+        {
+            console.Warning(BuildUndeclaredOffWarning(off.Length, environment));
+
+            // Always shown, even for one class: the heading only says "component".
+            var width = off.Max(c => SettingsComponentNames.TypeToken(c.Kind).Length);
+            foreach (var component in SettingsComponentOutcomes.Ordered(off))
+                console.MarkupLine($"  {SettingsComponentOutcomes.DescribeCandidate(component, width)}");
+
+            console.Info(BuildUndeclaredOffHint(target));
+        }
+
+        if (values.Length == 0) return;
+
+        foreach (var value in values)
+            console.Verbose($"Not recorded in the settings file: {value.Kind}: {value.Name}");
+
+        console.Warning(BuildUndeclaredWarning(values.Length));
     }
 
     static void ReportOwnership(IAnsiConsole console, OwnershipOutcome ownership, RunMode mode)

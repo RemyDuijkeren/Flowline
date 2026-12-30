@@ -19,7 +19,7 @@ namespace Flowline.Core.Configure;
 /// </param>
 public sealed record ApplyOutcome(
     IReadOnlyList<ComponentOutcome> Components,
-    IReadOnlyList<string> Undeclared,
+    IReadOnlyList<InventoryComponent> Undeclared,
     bool Cancelled = false,
     bool ReportOnly = false,
     IReadOnlyList<PublishFailure>? PublishFailures = null,

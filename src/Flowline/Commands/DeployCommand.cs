@@ -353,7 +353,7 @@ public class DeployCommand(CommandServices services, DataverseConnector datavers
             // lookup then reads every entry as Undetermined rather than guessing a path.
             var checkoutSolutionSrcRoot = dataverseSolutionFolder != null ? Path.Combine(dataverseSolutionFolder, "src") : null;
             var postDeployContext = new PostDeployContext(service, solutionInfo, runMode, packagePath, tmpUnpackDir, RuntimeOptions.HasForce("delete-orphans"), checkoutSolutionSrcRoot,
-                settingsDocument, settingsFileName, targetEnv.DisplayName);
+                settingsDocument, settingsFileName, targetEnv.DisplayName, target.Role);
 
             var activeServices = ResolveActiveServices(postDeployServices, settings);
 
